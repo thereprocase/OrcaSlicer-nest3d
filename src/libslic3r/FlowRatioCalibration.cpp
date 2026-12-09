@@ -44,7 +44,7 @@ std::string flow_ratio_calibration_asset(bool linear, int pass)
     return pass == 1 ? "filament_flow/flowrate-test-pass1.3mf" : "filament_flow/flowrate-test-pass2.3mf";
 }
 
-FlowRatioCalibrationPlan plan_flow_ratio_calibration(const DynamicPrintConfig &config, bool linear, int pass)
+FlowRatioCalibrationPlan plan_flow_ratio_calibration(const DynamicPrintConfig &config, bool linear, int pass, int extruder_id)
 {
     validate_pass(pass);
     for (const char *key : {"nozzle_diameter", "extruder_type", "nozzle_volume_type", "initial_layer_print_height",
@@ -55,10 +55,11 @@ FlowRatioCalibrationPlan plan_flow_ratio_calibration(const DynamicPrintConfig &c
     const auto &nozzles = config.option<ConfigOptionFloats>("nozzle_diameter")->values;
     const auto &extruders = config.option<ConfigOptionEnumsGeneric>("extruder_type")->values;
     const auto &volumes = config.option<ConfigOptionEnumsGeneric>("nozzle_volume_type")->values;
-    if (nozzles.empty() || extruders.size() < nozzles.size() || volumes.size() < nozzles.size() || nozzles.front() <= 0.)
+    if (extruder_id < 0 || size_t(extruder_id) >= nozzles.size() || extruders.size() < nozzles.size() ||
+        volumes.size() < nozzles.size() || nozzles[size_t(extruder_id)] <= 0.)
         throw std::invalid_argument("Flow-ratio calibration requires a configured nozzle and extruder");
     FlowRatioCalibrationPlan plan;
-    plan.nozzle_diameter = nozzles.front();
+    plan.nozzle_diameter = nozzles[size_t(extruder_id)];
     plan.layer_height = plan.nozzle_diameter / 2.;
     plan.first_layer_height = std::max(config.opt_float("initial_layer_print_height"), plan.layer_height);
     plan.flow_ratio = config.option<ConfigOptionFloats>("filament_flow_ratio")->get_at(0);
@@ -138,6 +139,8 @@ void apply_flow_ratio_calibration(ModelObjectPtrs &objects, DynamicPrintConfig &
         _obj->config.set_key_value("seam_slope_type", new ConfigOptionEnum<SeamScarfType>(SeamScarfType::None));
         _obj->config.set_key_value("gap_fill_target", new ConfigOptionEnum<GapFillTarget>(GapFillTarget::gftNowhere));
         print_config.set_key_value("max_volumetric_extrusion_rate_slope", new ConfigOptionFloat(0));
+        // ORCA: the speeds above are linear, and no calibration mode switches volumetric speeds off here.
+        print_config.set_key_value("enable_volumetric_speeds", new ConfigOptionBool(false));
         // ORCA: request the calibration's special toolpath order (chords first, center spiral
         // last and inside-out) so opposing directions collide into the tactile lip the test
         // reads. The special order only applies while the fill order is Default, so reset the

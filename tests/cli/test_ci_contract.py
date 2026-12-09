@@ -38,7 +38,7 @@ class PortableTests(unittest.TestCase):
                      'build_macos_universal', 'unit_tests_linux_x86_64',
                      'unit_tests_linux_aarch64', 'unit_tests_windows_x64',
                      'unit_tests_windows_arm64', 'unit_tests_macos_arm64',
-                     'unit_tests_flatpak_x86_64', 'unit_tests_flatpak_aarch64',
+                     'flatpak',
                      'slice_check_linux'):
             self.assertIn('- ' + gate + '\n', needs)
         condition = publish.split('    if:', 1)[1].split('    runs-on:', 1)[0]

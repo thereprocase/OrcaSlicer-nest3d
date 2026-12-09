@@ -43,6 +43,7 @@ void configure_pressure_advance_calibration(DynamicPrintConfig &print, DynamicPr
     print.set_key_value("overhang_reverse", new ConfigOptionBool(false));
     print.set_key_value("precise_z_height", new ConfigOptionBool(false));
     print.set_key_value("wipe_inward", new ConfigOptionBool(false));
+    print.set_key_value("retract_after_outer_wall", new ConfigOptionBool(false));
     printer.set_key_value("resonance_avoidance", new ConfigOptionBool(false));
 }
 
@@ -121,7 +122,7 @@ PressureAdvancePatternPlan configure_pressure_advance_pattern(DynamicPrintConfig
     std::vector<double> speeds{params.speeds};
     std::vector<double> accels{params.accelerations};
     /* Set common parameters */
-    double nozzle_diameter = printer_config->option<ConfigOptionFloats>("nozzle_diameter")->get_at(0);
+    double nozzle_diameter = printer_config->option<ConfigOptionFloats>("nozzle_diameter")->get_at(params.extruder_id);
     set_config_values<bool, ConfigOptionBoolsNullable>(filament_config, "filament_retract_when_changing_layer", false);
     set_config_values<bool, ConfigOptionBoolsNullable>(filament_config, "filament_wipe", false);
     set_config_values<bool, ConfigOptionBools>(printer_config, "wipe", false);
@@ -198,7 +199,7 @@ PressureAdvancePatternPlan configure_pressure_advance_pattern(DynamicPrintConfig
         double speed = CalibPressureAdvance::find_optimal_PA_speed(
             effective_config(),
             print_config.get_abs_value("line_width", nozzle_diameter),
-            print_config.get_abs_value("layer_height"), 0, 0);
+            print_config.get_abs_value("layer_height"), params.extruder_id, params.filament_id);
         set_config_values<double, ConfigOptionFloatsNullable>(&print_config, "outer_wall_speed", speed);
 
         speeds.assign({speed});
