@@ -99,6 +99,30 @@ TEST_CASE("Relative moves, G92 and arcs land where the firmware puts them", "[St
     CHECK_THAT(unscaled(get_extents(strip).max.x()), WithinAbs(35.2, 0.05));
 }
 
+TEST_CASE("G91 makes E relative even after M82", "[StartGCodeExtrusion]")
+{
+    // Two relative 10 mm³ passes 1 mm apart. Read as absolute E, the second E10 would push nothing.
+    const std::string gcode  = "M82\nG92 E0\nG1 X10 Y10 Z0.3\nG91\nG1 X100 E10\nG1 Y1\nG1 X-100 E10\nG90\n";
+    const ExPolygons  area   = gcode_extrusion_area(gcode, Plate, Vec2d::Zero(), 0.4, 1.);
+    const ExPolygons  second = intersection_ex(area, ExPolygon(Polygon::new_scale({{20, 10.6}, {80, 10.6}, {80, 11.6}, {20, 11.6}})));
+    CHECK_FALSE(second.empty());
+}
+
+TEST_CASE("Probing leaves the position unknown and a mesh switch does not", "[StartGCodeExtrusion]")
+{
+    // G29 ends wherever the firmware parks the nozzle, so the purge after it has no known start.
+    const std::string probed = "G28\nG1 X10 Y10 Z5\nG29\nG1 Z0.3\nG1 X100 E10\n";
+    CHECK(gcode_extrusion_area(probed, Plate, Vec2d::Zero(), 0.4, 1.).empty());
+    // G29.2 only switches mesh compensation; the nozzle stays at X10 Y10.
+    const std::string switched = "G28\nG1 X10 Y10 Z5\nG29.2 S1\nG1 Z0.3\nG1 X100 E10\n";
+    const ExPolygons  area     = gcode_extrusion_area(switched, Plate, Vec2d::Zero(), 0.4, 1.);
+    REQUIRE_FALSE(area.empty());
+    CHECK_THAT(unscaled(get_extents(area).min.x()), WithinAbs(9.8, 0.05));
+    // G29.9 records data in the H2C start G-code just before its nozzle load line.
+    const std::string recorded = "G28\nG1 X10 Y10 Z5\nG29.9\nG1 Z0.3\nG1 X100 E10\n";
+    CHECK_FALSE(gcode_extrusion_area(recorded, Plate, Vec2d::Zero(), 0.4, 1.).empty());
+}
+
 TEST_CASE("A start G-code without extrusion reserves nothing", "[StartGCodeExtrusion]")
 {
     // Homing, travel and a retraction, as the default start G-code does no purge.

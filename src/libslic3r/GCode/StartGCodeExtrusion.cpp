@@ -75,8 +75,7 @@ struct Machine
     std::array<std::optional<double>, 3> pos;                  // X, Y, Z as the G-code names them
     std::array<std::optional<double>, 3> g92_shift{0., 0., 0.}; // homed position minus that name, set by G92
     bool                                  relative_xyz = false;
-    bool                                  relative_e   = false;
-    bool                                  e_mode_set   = false; // M82/M83 seen: G90/G91 leave E alone
+    bool                                  relative_e   = false; // M83; G91 makes E relative as well
     double                                e            = 0.;
     double                                retracted    = 0.; // pulled back, so the next push refills the nozzle
 };
@@ -141,15 +140,12 @@ ExPolygons gcode_extrusion_area(const std::string &gcode, const Polygon &plate, 
         const Words w = parse_words(line);
         if (w.command == 'M' && (w.code == 82. || w.code == 83.)) {
             m.relative_e = w.code == 83.;
-            m.e_mode_set = true;
             continue;
         }
         if (w.command != 'G')
             continue;
         if (w.is('G', 90) || w.is('G', 91)) {
             m.relative_xyz = w.code == 91.;
-            if (!m.e_mode_set)
-                m.relative_e = m.relative_xyz;
             continue;
         }
         if (w.is('G', 92)) {
@@ -170,7 +166,13 @@ ExPolygons gcode_extrusion_area(const std::string &gcode, const Polygon &plate, 
         const bool arc       = w.is('G', 2) || w.is('G', 3);
         if (!line_move && !arc) {
             // Homing, probing, bed levelling and other motion end at a place this reading cannot know.
-            const bool all = w.is('G', 28) && !w['X'] && !w['Y'] && !w['Z'];
+            // Probing and levelling move every axis whatever words they carry. Bambu's G29.x subcodes
+            // (G29.1 Z offset, G29.2 mesh switch, G29.9 record data and others nobody has traced) are
+            // treated like other unlisted codes: they keep the axes they do not name, since vendor
+            // codes such as G2814 Z0.32 move only the axis they name.
+            const bool probing = w.code == 29. || w.is('G', 30) || w.is('G', 32) || w.is('G', 33) || w.is('G', 34) ||
+                                 w.is('G', 35) || w.is('G', 80);
+            const bool all     = probing || (w.is('G', 28) && !w['X'] && !w['Y'] && !w['Z']);
             for (int axis = 0; axis < 3; ++axis)
                 if (all || w["XYZ"[axis]]) {
                     m.pos[axis].reset();
@@ -187,8 +189,11 @@ ExPolygons gcode_extrusion_area(const std::string &gcode, const Polygon &plate, 
                                                std::optional<double>(*v);
         double extruded = 0.;
         if (const auto &e = w['E']) {
-            const double pushed = m.relative_e ? *e : *e - m.e;
-            m.e                 = m.relative_e ? m.e + *e : *e;
+            // The firmware (and GCodeProcessor) read E as relative under M83 or under G91, so a G91
+            // after M82 still makes E relative.
+            const bool   relative_e = m.relative_e || m.relative_xyz;
+            const double pushed     = relative_e ? *e : *e - m.e;
+            m.e                     = relative_e ? m.e + *e : *e;
             // A retraction leaves nothing behind and its unretraction only refills the nozzle.
             extruded    = std::max(0., pushed - m.retracted);
             m.retracted = std::max(0., m.retracted - pushed);
