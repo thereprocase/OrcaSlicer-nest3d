@@ -188,7 +188,7 @@ its refusal names what is missing.
 
 | Command | What it does | Variants and main arguments |
 |---|---|---|
-| `calibration_generate_test` | Generate a Calibration menu test: a new project with the test model, and the presets changed as the test needs | `test`: temperature, max_volumetric, pressure_advance, flow_ratio, retraction, vfa, cornering, input_shaping_freq, input_shaping_damp; the test's values (`start`, `end`, `step`, `method`, `test_model` and others); `filament_slot` (a physical filament, default 1); `discard_changes`, `preset_changes`: keep, discard |
+| `calibration_generate_test` | Generate a Calibration menu test: a new project with the test model, and the presets changed as the test needs | `test`: temperature, max_volumetric, pressure_advance, flow_ratio, retraction, part_fan, overhang_fan, bridge_fan, small_feature_fan, vfa, cornering, input_shaping_freq, input_shaping_damp; the test's values (`start`, `end`, `step`, `method`, `test_model` and others); `filament_slot` (a physical filament, default 1); `discard_changes`, `preset_changes`: keep, discard |
 | `plate_get_settings` | A plate's own settings, as Plate Settings sets them: plate type, print sequence, spiral mode, the first layer's and the other layers' filament order, and the filament grouping | `plate`, `keys` |
 | `plate_set_settings` | Change them, as the dialog's OK does | `plate`, `values` |
 | `plate_list` | The plates, each with its name, lock, object count, settings, origin and size |  |
@@ -491,7 +491,7 @@ How the server sees and drives the GUI is in mcp-server.md, GUI automation. What
 | `object_set_variable_layer_height` | `action` | adaptive, smooth, reset |
 | `part_add`, `part_change_type` | `type` | part, negative, modifier, support_blocker, support_enforcer, precise_seam |
 | `part_change_type` | `subtype` | center, left, right, enforced, blocked, neutral, beside `type` precise_seam or alone |
-| `calibration_generate_test` | `test` | temperature, max_volumetric, pressure_advance, flow_ratio, retraction, vfa, cornering, input_shaping_freq, input_shaping_damp |
+| `calibration_generate_test` | `test` | temperature, max_volumetric, pressure_advance, flow_ratio, retraction, part_fan, overhang_fan, bridge_fan, small_feature_fan, vfa, cornering, input_shaping_freq, input_shaping_damp |
 | `preset_list`, `preset_select`, `preset_save`, `preset_delete` | `type` | printer, process, filament |
 | `settings_list`, `settings_list_pages` | `type` | process, printer, filament, object, region |
 | `settings_get`, `settings_set` | `type`; `target` | printer, process, filament; global, object, part, height_range |
@@ -783,7 +783,7 @@ under the command's key (`undo`, `redo`, `plate_add`, `plate_delete`, `plate_dup
 | `object_auto_orient` | Auto-Orient `{}` |
 | `object_arrange` | Auto-Arrange `{}` |
 | `part_change_type` | Change Type to Part `{"type": "part"}`; Change Type to Negative Part `{"type": "negative"}`; Change Type to Modifier `{"type": "modifier"}`; Change Type to Support Blocker `{"type": "support_blocker"}`; Change Type to Support Enforcer `{"type": "support_enforcer"}`; Change Type to Precise Seam `{"type": "precise_seam"}` |
-| `calibration_generate_test` | Temperature Calibration `{"test": "temperature"}`; Max Volumetric Speed Calibration `{"test": "max_volumetric"}`; Pressure Advance Calibration `{"test": "pressure_advance"}`; Flow Ratio Calibration `{"test": "flow_ratio"}`; Retraction Calibration `{"test": "retraction"}`; Cornering Calibration `{"test": "cornering"}`; Input Shaping Frequency Calibration `{"test": "input_shaping_freq"}`; Input Shaping Damping Calibration `{"test": "input_shaping_damp"}`; VFA Calibration `{"test": "vfa"}` |
+| `calibration_generate_test` | Temperature Calibration `{"test": "temperature"}`; Max Volumetric Speed Calibration `{"test": "max_volumetric"}`; Pressure Advance Calibration `{"test": "pressure_advance"}`; Flow Ratio Calibration `{"test": "flow_ratio"}`; Retraction Calibration `{"test": "retraction"}`; Part Cooling Fan Calibration `{"test": "part_fan"}`; Overhang Fan Calibration `{"test": "overhang_fan"}`; Bridge Fan Calibration `{"test": "bridge_fan"}`; Small Feature Fan Calibration `{"test": "small_feature_fan"}`; Cornering Calibration `{"test": "cornering"}`; Input Shaping Frequency Calibration `{"test": "input_shaping_freq"}`; Input Shaping Damping Calibration `{"test": "input_shaping_damp"}`; VFA Calibration `{"test": "vfa"}` |
 | `plate_add` | Add Plate `{}` |
 | `plate_delete` | Delete Plate `{}` |
 | `plate_duplicate` | Duplicate Plate `{}` |

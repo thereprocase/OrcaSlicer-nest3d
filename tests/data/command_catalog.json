@@ -4469,6 +4469,46 @@
     },
     {
      "args": {
+      "test": "part_fan"
+     },
+     "description": "Open the Part Cooling Fan Calibration dialog; calibration_generate_test with the test's parameters, or silent, runs it with no dialog.",
+     "group": "Calibration",
+     "icon": "param_cooling",
+     "key": "calib_part_fan",
+     "title": "Part Cooling Fan Calibration"
+    },
+    {
+     "args": {
+      "test": "overhang_fan"
+     },
+     "description": "Open the Overhang Fan Calibration dialog; calibration_generate_test with the test's parameters, or silent, runs it with no dialog.",
+     "group": "Calibration",
+     "icon": "param_cooling",
+     "key": "calib_overhang_fan",
+     "title": "Overhang Fan Calibration"
+    },
+    {
+     "args": {
+      "test": "bridge_fan"
+     },
+     "description": "Open the Bridge Fan Calibration dialog; calibration_generate_test with the test's parameters, or silent, runs it with no dialog.",
+     "group": "Calibration",
+     "icon": "param_cooling",
+     "key": "calib_bridge_fan",
+     "title": "Bridge Fan Calibration"
+    },
+    {
+     "args": {
+      "test": "small_feature_fan"
+     },
+     "description": "Open the Small Feature Fan Calibration dialog; calibration_generate_test with the test's parameters, or silent, runs it with no dialog.",
+     "group": "Calibration",
+     "icon": "param_cooling",
+     "key": "calib_small_feature_fan",
+     "title": "Small Feature Fan Calibration"
+    },
+    {
+     "args": {
       "test": "cornering"
      },
      "description": "Open the Cornering Calibration dialog; calibration_generate_test with the test's parameters, or silent, runs it with no dialog.",
@@ -4534,6 +4574,18 @@
        },
        {
         "test": "retraction"
+       },
+       {
+        "test": "part_fan"
+       },
+       {
+        "test": "overhang_fan"
+       },
+       {
+        "test": "bridge_fan"
+       },
+       {
+        "test": "small_feature_fan"
        },
        {
         "test": "cornering"
@@ -4641,7 +4693,7 @@
       "type": "array"
      },
      "start": {
-      "description": "Start of the swept value: °C, mm³/s, PA, mm, mm/s (vfa), Hz (`input_shaping_freq`), damping (`input_shaping_damp`), junction deviation mm or jerk mm/s (cornering).",
+      "description": "Start of the swept value: °C, mm³/s, PA, mm, mm/s (vfa), Hz (`input_shaping_freq`), damping (`input_shaping_damp`), junction deviation mm or jerk mm/s (cornering), fan % in multiples of 10 (fan tests; `overhang_fan` and `bridge_fan` default to the filament's minimum fan speed rounded up to 10).",
       "type": "number"
      },
      "start_y": {
@@ -4660,6 +4712,10 @@
        "pressure_advance",
        "flow_ratio",
        "retraction",
+       "part_fan",
+       "overhang_fan",
+       "bridge_fan",
+       "small_feature_fan",
        "vfa",
        "cornering",
        "input_shaping_freq",
