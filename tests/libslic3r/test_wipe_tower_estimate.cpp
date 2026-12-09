@@ -452,7 +452,9 @@ TEST_CASE("normalize_fdm_2 keeps independent support layer height only on plates
     normalized.normalize_fdm_2(/*num_objects=*/1, used_filaments);
 
     CAPTURE(used_filaments, tower);
-    CHECK(normalized.opt_bool("independent_support_layer_height") == !prime_tower_is_printed(config, used_filaments, 1, false));
+    // One instance: the print sequence cannot clear the tower, so either value gives the same verdict.
+    CHECK(normalized.opt_bool("independent_support_layer_height") ==
+          !prime_tower_is_printed(config, PrintSequence::ByLayer, used_filaments, /*num_instances=*/1, false));
 }
 
 

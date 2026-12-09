@@ -2,6 +2,7 @@
 
 #include "Flow.hpp"
 #include "ParameterUtils.hpp"
+#include "PrintConfig.hpp"
 
 #include <algorithm>
 #include <cmath>
