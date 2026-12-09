@@ -1161,6 +1161,8 @@ Fan_Tower_Test_Dlg::Fan_Tower_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* 
     SetFont(Label::Body_14);
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
+    m_filament = std::make_unique<CalibFilamentSelector>(this);
+    v_sizer->Add(m_filament->sizer(), 0, wxTOP | wxRIGHT | wxLEFT | wxEXPAND, FromDIP(10));
 
     wxString start_str = _L("Start fan speed: ");
     wxString end_str   = _L("End fan speed: ");
@@ -1181,15 +1183,24 @@ Fan_Tower_Test_Dlg::Fan_Tower_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* 
         settings_sizer->Add(row, 0, wxLEFT, FromDIP(3));
         return input;
     };
-    // Below the filament's minimum fan speed the overhang fan has no effect in normal prints, so the stepped
-    // towers start there by default. The dialog is built per use, so the default follows the selected filament.
-    int start = 0;
-    if (fan_tower_steps_overhang_fan(m_mode)) {
-        const int fan_min = wxGetApp().preset_bundle->filaments.get_edited_preset().config.opt_int("fan_min_speed", 0);
-        start = std::clamp((fan_min + 9) / 10 * 10, 0, 90);
-    }
-    m_tiStart = add_row(start_str, start);
+    m_tiStart = add_row(start_str, 0);
     m_tiEnd   = add_row(end_str, 100);
+
+    // Below the filament's minimum fan speed the overhang fan has no effect in normal prints, so the stepped
+    // towers start there by default. Follow the filament being calibrated; keep a typed start until it changes.
+    if (fan_tower_steps_overhang_fan(m_mode)) {
+        m_filament->set_on_change([this, last_filament = std::string()]() mutable {
+            const Preset*     preset   = m_filament->preset();
+            const std::string filament = preset != nullptr ? preset->name : std::string();
+            if (filament == last_filament)
+                return;
+            last_filament = filament;
+            // fan_min_speed is a float vector; opt_int() would find no ConfigOptionInts and dereference null.
+            const auto* fan_min = preset != nullptr ? preset->config.option<ConfigOptionFloats>("fan_min_speed") : nullptr;
+            const int   min_pct = fan_min != nullptr && !fan_min->values.empty() ? int(std::lround(fan_min->get_at(0))) : 0;
+            m_tiStart->GetTextCtrl()->SetValue(std::to_string(std::clamp((min_pct + 9) / 10 * 10, 0, 90)));
+        });
+    }
 
     auto note = new wxStaticText(this, wxID_ANY, fan_tower_note(m_mode));
     settings_sizer->Add(note, 0, wxALL, FromDIP(5));
@@ -1218,6 +1229,7 @@ void Fan_Tower_Test_Dlg::on_start(wxCommandEvent& event) {
     m_params.step  = 10;
     m_params.nozzle_based_resize = true;
     m_params.mode  = m_mode;
+    m_filament->apply_to(m_params);
     m_plater->calib_fan_tower(m_params);
     EndModal(wxID_OK);
 }

@@ -190,6 +190,7 @@ protected:
     TextInput* m_tiStart;
     TextInput* m_tiEnd;
     Plater* m_plater;
+    std::unique_ptr<CalibFilamentSelector> m_filament;
 };
 
 class Input_Shaping_Freq_Test_Dlg : public DPIDialog
