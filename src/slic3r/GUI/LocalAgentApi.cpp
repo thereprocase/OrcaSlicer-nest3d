@@ -228,7 +228,7 @@ bool LocalAgentApi::start(Handler handler)
     if (secret.size() < 32 || secret.size() > 4096 ||
         !std::all_of(secret.begin(), secret.end(), [](unsigned char c) { return c >= 0x21 && c <= 0x7e; }))
         return false;
-    unsigned port = 13619;
+    unsigned port = kLocalAgentApiDefaultPort;
     if (const char *configured = std::getenv("ORCA_AGENT_API_PORT")) {
         port = 0;
         if (!*configured)

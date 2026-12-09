@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -180,6 +181,18 @@ class GuiClientTest(unittest.TestCase):
         for timeout in ('nan', 'inf', '-1', '0', '601'):
             self.assertEqual(self.invoke('status', '--timeout', timeout)[0], 1)
         self.assertEqual(self.requests, [])
+
+    def test_default_port_matches_gui_and_avoids_mcp_endpoint(self):
+        root = Path(__file__).resolve().parents[2]
+        gui = re.search(r'kLocalAgentApiDefaultPort\s*=\s*(\d+)',
+                        (root / 'src/slic3r/GUI/LocalAgentApi.hpp').read_text())
+        mcp = re.search(r'kDefaultPort\s*=\s*(\d+)',
+                        (root / 'src/slic3r/GUI/Mcp/McpOptions.hpp').read_text())
+        self.assertIsNotNone(gui)
+        self.assertIsNotNone(mcp)
+        self.assertEqual(client.endpoint('http://127.0.0.1'), ('127.0.0.1', int(gui.group(1))))
+        # 13618 is the OAuth callback server; the MCP endpoint must stay reachable beside the agent API.
+        self.assertNotIn(int(gui.group(1)), (13618, int(mcp.group(1))))
 
 
 if __name__ == '__main__':

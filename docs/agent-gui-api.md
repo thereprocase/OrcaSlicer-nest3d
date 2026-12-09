@@ -9,7 +9,8 @@ preset synchronization; it has no print-submission actions.
 ## Start and authenticate
 
 Start the rebuilt GUI with `ORCA_AGENT_API_TOKEN` set to a private random secret of
-at least 32 characters. The listener defaults to `127.0.0.1:13619`;
+at least 32 characters. The listener defaults to `127.0.0.1:13620`
+(13619 is the MCP endpoint's default);
 `ORCA_AGENT_API_PORT` changes its port. Keep the token private and out of command
 arguments, logs and version control. This is a local API secret, separate from Orca
 cloud credentials. Cloud authentication remains owned by the running GUI.
@@ -30,8 +31,8 @@ follows redirects. For a GUI on another computer, forward its loopback port thro
 SSH and use the local end of the tunnel:
 
 ```sh
-ssh -N -L 13620:127.0.0.1:13619 gui-host
-python scripts/agent_gui.py status --url http://127.0.0.1:13620 --token-file /private/path/gui-api-token
+ssh -N -L 13621:127.0.0.1:13620 gui-host
+python scripts/agent_gui.py status --url http://127.0.0.1:13621 --token-file /private/path/gui-api-token
 ```
 
 ## Responses and completion

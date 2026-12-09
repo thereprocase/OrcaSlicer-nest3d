@@ -6078,7 +6078,10 @@ void GUI_App::on_http_error(wxCommandEvent &evt)
 
     if (provider == ORCA_CLOUD_PROVIDER && m_local_sync_status.value("busy", false) && status >= 400 && status != 410) {
         local_sync_update(m_local_sync_status.value("job_id", ""), "failed", "Cloud HTTP error " + std::to_string(status));
-        return; // API never chooses a force-upload conflict resolution or opens a modal dialog.
+        // An expired session still logs out and tells the user, as it does outside an API job; otherwise
+        // /v1/status would keep reporting a dead session as logged in.
+        if (status != 401)
+            return; // API never chooses a force-upload conflict resolution or opens a modal dialog.
     }
 
     // Version limit
@@ -7310,7 +7313,7 @@ void GUI_App::local_sync_update(const std::string& job, const std::string& state
 void GUI_App::start_local_agent_api()
 {
     const auto weak = std::weak_ptr<std::atomic<bool>>(m_local_api_lifetime);
-    m_local_agent_api.start([this, weak](const std::string& method, const std::string& target, LocalAgentApi::Reply reply) {
+    const bool started = m_local_agent_api.start([this, weak](const std::string& method, const std::string& target, LocalAgentApi::Reply reply) {
         // stop() joins transport dispatch before app teardown; queued work checks the weak gate.
         CallAfter([this, weak, method, target, reply = std::move(reply)] {
             if ((weak.expired() || !weak.lock()->load())) { reply(503, {{"error", "GUI is shutting down"}}); return; }
@@ -7344,6 +7347,11 @@ void GUI_App::start_local_agent_api()
             }
         });
     });
+    // Without a token the API is simply not requested. With one, a failure is a bad token or port, or the port is
+    // taken (for example by the MCP endpoint when ORCA_AGENT_API_PORT or mcp_port points both at the same port).
+    if (!started && std::getenv("ORCA_AGENT_API_TOKEN"))
+        BOOST_LOG_TRIVIAL(error) << "Local agent API did not start: check ORCA_AGENT_API_TOKEN and that the loopback port "
+                                 << "(ORCA_AGENT_API_PORT, default " << kLocalAgentApiDefaultPort << ") is valid and free";
 }
 
 void GUI_App::stop_local_agent_api()
@@ -7383,7 +7391,9 @@ bool GUI_App::reload_settings(const std::string& api_job)
                 local_sync_update(api_job, "cancelled", "Session changed before preset reload");
                 return;
             }
-            if (!api_job.empty() && (m_local_sync_status["job_id"] != api_job || !m_local_sync_status.value("busy", false))) return;
+            // The pull succeeded, so load it even when the API job has already ended (for example a late HTTP error
+            // failed it): the caller clears m_user_preset_pull_pending after this runs. local_sync_update ignores
+            // a job that is no longer current and busy.
             local_sync_update(api_job, "reloading");
 
             // Snapshot each collection's edited config BEFORE any mutation.
@@ -8707,11 +8717,15 @@ void GUI_App::restart_sync_user_preset(bool with_progress_dlg, const std::string
     if (m_sync_user_preset_dlg_active || (api_job.empty() && m_local_sync_status.value("busy", false)))
         return;
 
+    // A restart helper already in flight starts a sync once its old thread is joined; don't race it. With a token,
+    // some other path started a fresh sync meanwhile, and restarting again would join the pending helper on the
+    // UI thread, which can block for a whole offline HTTP timeout.
+    if (m_restart_sync_pending)
+        return;
+
     if (!m_user_sync_token) {
-        // No sync running. If a restart helper is already in flight it will
-        // start the new sync once the old thread is joined — don't race it.
-        if (!m_restart_sync_pending)
-            start_sync_user_preset(with_progress_dlg, api_job);
+        // No sync running.
+        start_sync_user_preset(with_progress_dlg, api_job);
         return;
     }
 
@@ -8731,8 +8745,14 @@ void GUI_App::restart_sync_user_preset(bool with_progress_dlg, const std::string
         CallAfter([this, weak, with_progress_dlg, api_job]() {
             if ((weak.expired() || !weak.lock()->load())) return;
             m_restart_sync_pending = false;
-            if (!is_closing() && (api_job.empty() || (m_local_sync_status["job_id"] == api_job && m_local_sync_status.value("busy", false))))
+            if (is_closing())
+                return;
+            // The old sync is already stopped. If the API job ended while it was joined, still restart the
+            // background sync without the job, or local edits stop being pushed and cloud changes pulled.
+            if (api_job.empty() || (m_local_sync_status["job_id"] == api_job && m_local_sync_status.value("busy", false)))
                 start_sync_user_preset(with_progress_dlg, api_job);
+            else
+                start_sync_user_preset(false, "");
         });
     });
 }

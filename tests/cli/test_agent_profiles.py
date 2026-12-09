@@ -222,6 +222,19 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual([c.args[0] for c in session.request.call_args_list], ['pull', 'push', 'pull'])
 
     @patch.object(manager, 'verify', return_value={})
+    def test_resuming_a_verified_push_keeps_it_verified(self, _verify):
+        session = self.cloud_fixture()
+        session.request.side_effect = [{'upserts': [self.old]}, {'updated_time': 2}, {'upserts': [self.after]}]
+        self.assertEqual(manager.advance_cloud(self.receipt, session, 1, 0)['status'], 'verified')
+        # Another device edits the profile after the push; resuming must not record a conflict.
+        session.request.reset_mock(side_effect=True)
+        session.request.return_value = {'upserts': [self.after | {'updated_time': 3,
+                                                                  'content': self.base | {'wall_loops': '9'}}]}
+        self.assertEqual(manager.advance_cloud(self.receipt, session, 1, 0)['status'], 'verified')
+        self.assertEqual(manager.read(self.receipt)['status'], 'verified')
+        session.request.assert_not_called()
+
+    @patch.object(manager, 'verify', return_value={})
     def test_delayed_readback_survives_restart_and_resume_does_not_repost(self, _verify):
         session = self.cloud_fixture()
         session.request.side_effect = [{'upserts': [self.old]}, manager.CloudError(), {'upserts': [self.old]}]
@@ -386,6 +399,31 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(actual['layer_height'], '0.24')
         self.assertEqual(manager.read(self.binding)['baseline'], actual)
         self.assertEqual(result['gui_loaded'], 'unknown')
+
+    @patch.object(manager, 'verify', return_value={})
+    def test_completed_sync_does_not_block_the_next_sync(self, _verify):
+        from types import SimpleNamespace
+        self.sync_fixture()
+        self.assertEqual(manager.start_sync(self.sync_args, self.session)['status'], 'verified')
+        manager.write(self.local, manager.read(self.local) | {'wall_loops': '5'})
+        plan = manager.sync_plan(self.binding, self.session)
+        self.assertEqual(plan['status'], 'ready')
+        manager.write(self.plan_file, plan)
+        second = SimpleNamespace(**vars(self.sync_args) | {'out': str(self.root / 'sync-operation-2.json')})
+        self.assertEqual(manager.start_sync(second, self.session)['status'], 'verified')
+        self.assertEqual(manager.read(self.binding)['baseline']['wall_loops'], '5')
+
+    @patch.object(manager, 'verify', return_value={})
+    def test_resuming_a_verified_sync_after_later_edits_keeps_it_verified(self, _verify):
+        self.sync_fixture()
+        self.assertEqual(manager.start_sync(self.sync_args, self.session)['status'], 'verified')
+        manager.write(self.local, manager.read(self.local) | {'wall_loops': '7'})
+        self.remote = self.remote | {'updated_time': 4, 'content': self.remote['content'] | {'layer_height': '0.28'}}
+        result = manager.advance_sync(self.sync_args.out, self.session, ['orca'], 1, 0)
+        self.assertEqual(result['status'], 'verified')
+        self.assertEqual(manager.read(self.sync_args.out)['status'], 'verified')
+        self.assertEqual(manager.read(self.sync_args.out + '.cloud.json')['status'], 'verified')
+        self.assertEqual(manager.read(self.local)['wall_loops'], '7')
 
     @patch.object(manager, 'verify', return_value={})
     def test_sync_recovers_crashes_at_each_local_commit_boundary(self, _verify):
