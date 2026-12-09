@@ -91,10 +91,12 @@ def run_slicer(work, inputs, *options, datadir=None, presets=None, filaments=Non
     run_env.pop("ORCA_NEST3D", None)
     run_env.update(env or {})
     started = time.time()
-    proc = subprocess.run(cmd, capture_output=True, text=True, env=run_env)
-    with open(work.path("stdout.txt"), "w") as f:
+    # The slicer echoes input paths in its logs; a file name that is not UTF-8 must not stop the harness
+    # before the outputs are checked, so undecodable bytes become U+FFFD here.
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=run_env)
+    with open(work.path("stdout.txt"), "w", encoding="utf-8") as f:
         f.write(proc.stdout)
-    with open(work.path("stderr.txt"), "w") as f:
+    with open(work.path("stderr.txt"), "w", encoding="utf-8") as f:
         f.write(proc.stderr)
     result_file = os.path.join(work.out, "result.json")
     result = json.load(open(result_file)) if os.path.exists(result_file) else {}
@@ -187,6 +189,34 @@ def test_kraken_set_fits_one_plate_with_3mm_gap(root, notes):
     used = {engine: report["plates_used"] + (1 if report["unplaced"] else 0) for engine, report in plates.items()}
     notes.append(f"plates used with a 3 mm gap: {used}")
     check(min(used.values()) == 1, f"neither arranger fits the set on one plate: {used}")
+
+
+def test_wide_gap_keeps_bed_margin(root, notes):
+    # A 10 mm gap inflates each part by 5 mm, past its 1 mm brim allowance, and the stock arranger grows a
+    # rectangular bed by that excess; the parts must still keep half the gap from the edge.
+    for engine in ("stock", "nest3d"):
+        work = Work(root, f"arrange-gap10-{engine}")
+        run_slicer(work, KRAKEN_SET, "--arrange", "1", "--orient", "0", "--arrange-engine", engine, "--arrange-gap", "10",
+                   "--arrange-report", "report.json", "--slice", "0", "--export-3mf", "plate.3mf")
+        report = json.load(open(os.path.join(work.out, "report.json")))
+        check_gap(report, 10.)
+        notes.append(f"{engine}: closest to the bed edge {min(o['bed_edge_mm'] for o in report['objects']):.3f} mm")
+
+
+def test_non_utf8_input_name(root, notes):
+    # Linux file names are bytes; one that is not UTF-8 becomes the object name in the report.
+    if os.name != "posix" or sys.platform == "darwin":
+        notes.append("skipped: file names must be able to hold bytes that are not UTF-8")
+        return
+    work = Work(root, "non-utf8-name")
+    part = os.path.join(work.dir, os.fsdecode(b"pi\xe8ce.stl"))
+    shutil.copyfile(NUT, part)
+    run_slicer(work, [part], "--arrange", "1", "--orient", "0", "--arrange-report", "report.json",
+               "--slice", "0", "--export-3mf", "plate.3mf")
+    with open(os.path.join(work.out, "report.json"), encoding="utf-8") as f:
+        report = json.load(f)
+    check(report["objects"] and "\ufffd" in report["objects"][0]["name"],
+          f"the invalid byte is written as U+FFFD: {report['objects'][:1]}")
 
 
 def test_nest3d_selection_and_env_fallback(root, notes):
@@ -550,6 +580,8 @@ def test_send_to_bridge_tls(root, notes):
 TESTS = [
     test_arrange_report_and_gap,
     test_kraken_set_fits_one_plate_with_3mm_gap,
+    test_wide_gap_keeps_bed_margin,
+    test_non_utf8_input_name,
     test_nest3d_selection_and_env_fallback,
     test_plate_files_and_slice_info,
     test_filament_maps_one_slot_per_filament,

@@ -1227,10 +1227,26 @@ static void cli_arrange(arrangement::ArrangePolygons &selected, const arrangemen
 
 // --arrange-gap at the bed edge: parts keep the stock margin of 2 mm (1 mm of bed shrink plus 1 mm of
 // inflation), or half the gap when that is more, rather than the bed shrink plus half the gap.
-static void cli_set_arrange_gap_margin(arrangement::ArrangeParams &params, const CliArrangeOptions &options)
+// arrangement::update_selected_items_inflation then grows a rectangular bed by the part of the inflation
+// past the brim allowance (reach = gap / 2 - brim, at least 0), so a part ends up at bed shrink + gap / 2
+// - reach from the edge; the shrink set here adds that reach back. Call it before update_arrange_items.
+static void cli_set_arrange_gap_margin(arrangement::ArrangeParams &params, const arrangement::ArrangePolygons &selected,
+                                       const Points &bed_shape, const CliArrangeOptions &options)
 {
-    if (options.gap_mm && !params.is_seq_print)
-        params.bed_shrink_x = params.bed_shrink_y = float(std::max(0., 2. - *options.gap_mm / 2.));
+    if (!options.gap_mm || params.is_seq_print)
+        return;
+    const double half_gap = std::max(0., *options.gap_mm / 2.);
+    // The same box test and brim allowance as update_selected_items_inflation.
+    const BoundingBox bed_bb(bed_shape);
+    const bool        box_bed = 1.0 - std::abs(Polygon::area(bed_shape)) / (double(bed_bb.size().x()) * double(bed_bb.size().y())) < 1e-3;
+    double            brim_max = 0.;
+    bool              tree     = false;
+    for (const arrangement::ArrangePolygon &ap : selected) {
+        brim_max = std::max(brim_max, ap.brim_width);
+        tree     = tree || ap.has_tree_support;
+    }
+    const double reach = box_bed ? std::max(0., half_gap - (tree ? brim_max / 2. : brim_max)) : 0.;
+    params.bed_shrink_x = params.bed_shrink_y = float(std::max(2., half_gap) - half_gap + reach);
 }
 
 // --arrange-gap after the stock inflation: both arrangers keep two parts apart by the sum of their
@@ -5953,7 +5969,7 @@ int CLI::run(int argc, char **argv)
                     arrange_cfg.bed_shrink_x = BED_SHRINK_SEQ_PRINT;
                     arrange_cfg.bed_shrink_y = BED_SHRINK_SEQ_PRINT;
                 }
-                cli_set_arrange_gap_margin(arrange_cfg, arrange_options);
+                cli_set_arrange_gap_margin(arrange_cfg, selected, get_bed_shape(m_print_config), arrange_options);
                 if (align_to_y_axis.has_value()) {
                     arrange_cfg.align_to_y_axis = *align_to_y_axis;
                 } else if (auto printer_structure_opt = m_print_config.option<ConfigOptionEnum<PrinterStructure>>("printer_structure")) {
@@ -6427,7 +6443,7 @@ int CLI::run(int argc, char **argv)
                     arrange_cfg.bed_shrink_x = BED_SHRINK_SEQ_PRINT;
                     arrange_cfg.bed_shrink_y = BED_SHRINK_SEQ_PRINT;
                 }
-                cli_set_arrange_gap_margin(arrange_cfg, arrange_options);
+                cli_set_arrange_gap_margin(arrange_cfg, selected, get_bed_shape(m_print_config), arrange_options);
                 if (align_to_y_axis.has_value()) {
                     arrange_cfg.align_to_y_axis = *align_to_y_axis;
                 } else if (auto printer_structure_opt = m_print_config.option<ConfigOptionEnum<PrinterStructure>>("printer_structure")) {
@@ -6784,7 +6800,7 @@ int CLI::run(int argc, char **argv)
         }
         report["messages"] = std::move(messages);
         boost::nowide::ofstream out(cli_output_path(report_file));
-        out << report.dump(1, '\t') << std::endl;
+        out << report.dump(1, '\t', false, nlohmann::json::error_handler_t::replace) << std::endl;
         if (!out) {
             boost::nowide::cerr << "can not write the arrange report " << report_file << std::endl;
             record_exit_reson(outfile_dir, CLI_EXPORT_3MF_ERROR, 0, cli_errors[CLI_EXPORT_3MF_ERROR], sliced_info);
@@ -8759,7 +8775,7 @@ int CLI::run(int argc, char **argv)
             if (sliced_info.extra.contains(key))
                 summary[key] = sliced_info.extra[key];
         boost::nowide::ofstream out(cli_output_path(summary_file));
-        out << summary.dump(1, '\t') << std::endl;
+        out << summary.dump(1, '\t', false, nlohmann::json::error_handler_t::replace) << std::endl;
         if (!out) {
             boost::nowide::cerr << "can not write the summary " << summary_file << std::endl;
             record_exit_reson(outfile_dir, CLI_EXPORT_3MF_ERROR, 0, cli_errors[CLI_EXPORT_3MF_ERROR], sliced_info);

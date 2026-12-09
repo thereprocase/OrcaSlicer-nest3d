@@ -240,9 +240,11 @@ After exporting, POSTs each single-plate file (this implies `--export-plates-sep
 `multipart/form-data` with the fields `file` (the `.gcode.3mf`) and `ams_mapping` (comma-separated
 0-based trays, from `--bridge-ams-map`, else `--ams-map`), and the header
 `Authorization: Bearer <token>`. The token is read from the file, surrounding whitespace removed, and is
-never printed or logged; it is also scrubbed from any server reply kept in the results. Uploads use the
-slicer's HTTP client, which does not verify TLS certificates, so a bridge with a self-signed certificate
-is accepted.
+never printed or logged; it is also scrubbed from any server reply kept in the results.
+
+The connection is verified: a bridge with a self-signed certificate is refused unless that
+certificate (or its CA) is passed with `--bridge-ca-file PATH`. `--bridge-insecure` skips the checks;
+anyone able to intercept the connection could then read the token.
 
 ```bash
 orca-slicer ... --slice 0 --export-3mf job.3mf \
@@ -264,10 +266,6 @@ that point it at a binary, a data directory, presets and parts.
 python3 tests/cli-agent/test_agent_cli.py          # all checks
 python3 tests/cli-agent/test_agent_cli.py -k bridge
 ```
-
-The connection is verified: a bridge with a self-signed certificate is refused unless that
-certificate (or its CA) is passed with `--bridge-ca-file PATH`. `--bridge-insecure` skips the checks;
-anyone able to intercept the connection could then read the token.
 
 ## Calibration recipes
 
