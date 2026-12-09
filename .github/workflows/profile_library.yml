@@ -16,7 +16,7 @@ name: Publish profile library
 
 on:
   workflow_run:
-    workflows: ["Build all"]
+    workflows: ["Repro build and test"]
     types: [completed]
     branches: [main]
   workflow_dispatch:

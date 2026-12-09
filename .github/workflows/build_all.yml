@@ -85,8 +85,10 @@ concurrency:
   # cancel_closed_pr_builds.yml joins this group by name, so update that file
   # with any change here.
   group: build-all-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  # Cancel superseded development pushes; release/manual jobs keep their place.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/repro-dev') }}
+  # Only pull requests cancel. A repro-dev push run may be part way through publish_repro_nightly,
+  # and cancelling it there leaves the rolling release with a mix of two builds' assets; that job
+  # instead skips a commit older than the published nightly.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   
 
 jobs:
@@ -416,12 +418,15 @@ jobs:
       # build_flatpak.yml runs both Flatpak unit test jobs inside this one.
       - flatpak
       - slice_check_linux
-    # Every gate must pass; the two macOS gates may instead be skipped when macOS wasn't requested.
+      - mcp_sweep_linux_x86_64
+    # Every gate must pass; the two macOS gates may instead be skipped when macOS wasn't requested,
+    # and the MCP sweep on self-hosted runners, where it doesn't run.
     if: >-
       !cancelled() && !failure() && github.repository == 'thereprocase/OrcaSlicer-nest3d' &&
       needs.check_repro_build_wiring.result == 'success' && needs.build_linux.result == 'success' &&
       needs.build_windows.result == 'success' && needs.slice_check_linux.result == 'success' &&
       needs.unit_tests_linux_x86_64.result == 'success' && needs.unit_tests_windows_x64.result == 'success' &&
+      (needs.mcp_sweep_linux_x86_64.result == 'success' || vars.SELF_HOSTED && needs.mcp_sweep_linux_x86_64.result == 'skipped') &&
       (inputs.build-macos && needs.build_macos_universal.result == 'success' && needs.unit_tests_macos_arm64.result == 'success' ||
        !inputs.build-macos && needs.build_macos_universal.result == 'skipped' && needs.unit_tests_macos_arm64.result == 'skipped') &&
       github.ref == 'refs/heads/repro-dev' && !inputs.build-deps-only &&
@@ -439,7 +444,28 @@ jobs:
         with:
           pattern: OrcaSlicer*
           path: nightly-artifacts
+      # Runs for superseded pushes are no longer cancelled, so one can finish after a newer
+      # commit's run has published; it must not move the nightly back. This job's concurrency
+      # group runs one publish at a time, so the tag read here is the newest published commit.
+      # Compared with the tag rather than the branch head, because commits that skip CI or touch
+      # no build path also move the head.
+      - name: Skip a commit older than the published nightly
+        id: order
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          status=ahead
+          if [ -n "$(git ls-remote --tags origin refs/tags/repro-nightly)" ]; then
+            status=$(gh api "repos/$GH_REPO/compare/repro-nightly...$GITHUB_SHA" --jq .status)
+          fi
+          if [ "$status" = behind ]; then
+            echo "::notice::repro-nightly already holds a newer commit; not publishing $GITHUB_SHA."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish tested installers and CLI-capable applications
+        if: steps.order.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

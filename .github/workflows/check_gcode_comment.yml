@@ -12,7 +12,7 @@ name: Post sliced G-code comparison
 # check_gcode_label.yml exactly.
 on:
   workflow_run:
-    workflows: ["Build all", "check-gcode label"]
+    workflows: ["Repro build and test", "check-gcode label"]
     types:
       - completed
 

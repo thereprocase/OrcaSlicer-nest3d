@@ -27,3 +27,6 @@ $makensis = Join-Path $nsisDir 'makensis.exe'
 & $makensis /VERSION
 if ($LASTEXITCODE -ne 0) { throw 'NSIS compiler verification failed' }
 $nsisDir | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
+# build_orca.yml signs the bundled plugins under NSIS_DIR and keys their cache on NSIS_VERSION.
+"NSIS_DIR=$nsisDir" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8
+"NSIS_VERSION=$version" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8

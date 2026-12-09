@@ -552,7 +552,7 @@ jobs:
         if: steps.codesign.outcome == 'success' && !vars.SELF_HOSTED
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: ${{ runner.temp }}/nsis/Plugins
+          path: ${{ env.NSIS_DIR }}/Plugins
           key: nsis-plugins-signed-${{ env.NSIS_VERSION }}-${{ steps.codesign.outputs.cert-id }}
 
       # Signs what the portable zip, the artifact and the MSIX package ship, the profile validator,
@@ -566,7 +566,7 @@ jobs:
           ORCA_SIGN_REUSE: ${{ runner.temp }}/signed-files.json
         run: |
           $paths = @("$env:BUILD_DIR/OrcaSlicer")
-          foreach ($extra in 'build/src/Release/OrcaSlicer_profile_validator.exe', "$env:RUNNER_TEMP/nsis/Plugins") {
+          foreach ($extra in 'build/src/Release/OrcaSlicer_profile_validator.exe', "$env:NSIS_DIR/Plugins") {
             if (Test-Path $extra) { $paths += $extra }
           }
           ./scripts/sign_windows.ps1 -Path $paths
@@ -575,7 +575,7 @@ jobs:
         if: steps.codesign.outcome == 'success' && !vars.SELF_HOSTED && steps.nsis-plugins.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: ${{ runner.temp }}/nsis/Plugins
+          path: ${{ env.NSIS_DIR }}/Plugins
           key: nsis-plugins-signed-${{ env.NSIS_VERSION }}-${{ steps.codesign.outputs.cert-id }}
 
       - name: Pack unit tests Win
