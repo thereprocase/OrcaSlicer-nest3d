@@ -703,6 +703,31 @@ TEST_CASE("A skirt stays on the plate at the bed's corner", "[Nest3D]")
               skirt - Tolerance);
 }
 
+TEST_CASE("With keep_bed_shrink parts keep the shrink plus their inflation from the bed's edge", "[Nest3D]")
+{
+    // The CLI's --arrange-gap margin: a 1.5 mm shrink and the 0.5 mm inflation keep parts 2 mm from the
+    // edge. Nine 39 mm cubes 1 mm apart span 119 mm, which fits the 120 mm printable area only when the
+    // footprints may reach its edge, as they do with the shrink taken back.
+    const bool         keep   = GENERATE(false, true);
+    DynamicPrintConfig config = base_config();
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(120, 0), Vec2d(120, 120), Vec2d(0, 120)}));
+    ArrangeParams params = quiet_params();
+    params.bed_shrink_x = params.bed_shrink_y = 1.5f;
+    ArrangeSettings settings = nest_settings();
+    settings.keep_bed_shrink = keep;
+    Model model;
+    add_object(model, cube(39, 39, 10), 9);
+    const ArrangePolygons items = nest(model, get_shrink_bedpts(&config, params), params, settings, {}, PlatesCap, config);
+    INFO("keep_bed_shrink " << keep);
+    CHECK(unplaced(items) == 0);
+    CHECK(collisions(items) == 0);
+    CHECK((plates_used(items) == 1) == !keep);
+    if (keep)
+        for (const Printed &part : printed(items))
+            CHECK(edge_distance(BoundingBoxf(Vec2d(part.box.min.x(), part.box.min.y()), Vec2d(part.box.max.x(), part.box.max.y())), 120, 120) >=
+                  2. - Tolerance);
+}
+
 TEST_CASE("A start G-code without extrusion leaves the arrangement unchanged", "[Nest3D]")
 {
     const std::string start = "G28 ; home\nG1 Z5 F5000\nG92 E0\nG1 X100 Y-2 F3000\nG1 E-1 F300\n";

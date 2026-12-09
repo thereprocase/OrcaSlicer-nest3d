@@ -193,14 +193,16 @@ def test_kraken_set_fits_one_plate_with_3mm_gap(root, notes):
 
 def test_wide_gap_keeps_bed_margin(root, notes):
     # A 10 mm gap inflates each part by 5 mm, past its 1 mm brim allowance, and the stock arranger grows a
-    # rectangular bed by that excess; the parts must still keep half the gap from the edge.
-    for engine in ("stock", "nest3d"):
-        work = Work(root, f"arrange-gap10-{engine}")
-        run_slicer(work, KRAKEN_SET, "--arrange", "1", "--orient", "0", "--arrange-engine", engine, "--arrange-gap", "10",
-                   "--arrange-report", "report.json", "--slice", "0", "--export-3mf", "plate.3mf")
-        report = json.load(open(os.path.join(work.out, "report.json")))
-        check_gap(report, 10.)
-        notes.append(f"{engine}: closest to the bed edge {min(o['bed_edge_mm'] for o in report['objects']):.3f} mm")
+    # rectangular bed by that excess; the parts must still keep half the gap from the edge. At 2 mm the
+    # 2 mm stock margin applies; Nest3D, which otherwise lets a footprint reach the edge, must keep it too.
+    for gap in (2, 10):
+        for engine in ("stock", "nest3d"):
+            work = Work(root, f"arrange-gap{gap}-{engine}")
+            run_slicer(work, KRAKEN_SET, "--arrange", "1", "--orient", "0", "--arrange-engine", engine, "--arrange-gap", str(gap),
+                       "--arrange-report", "report.json", "--slice", "0", "--export-3mf", "plate.3mf")
+            report = json.load(open(os.path.join(work.out, "report.json")))
+            check_gap(report, float(gap))
+            notes.append(f"{engine}, gap {gap}: closest to the bed edge {min(o['bed_edge_mm'] for o in report['objects']):.3f} mm")
 
 
 def test_non_utf8_input_name(root, notes):

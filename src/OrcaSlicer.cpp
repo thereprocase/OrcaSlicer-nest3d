@@ -1217,6 +1217,9 @@ static void cli_arrange(arrangement::ArrangePolygons &selected, const arrangemen
         settings.enabled           = true;
         settings.allow_stacking    = options.allow_stacking;
         settings.generate_supports = options.generate_supports;
+        // cli_set_arrange_gap_margin puts the documented edge margin in the bed shrink; Nest3D would take
+        // the shrink back and let parts reach the edge.
+        settings.keep_bed_shrink   = options.gap_mm.has_value();
         BOOST_LOG_TRIVIAL(info) << "arrange: Nest3D (stacking " << settings.allow_stacking
                                << ", generated supports " << settings.generate_supports << ")";
         nest3d::arrange_polygons(selected, unselected, beds, params, settings, config, MAX_NUM_PLATES, &options.issues);

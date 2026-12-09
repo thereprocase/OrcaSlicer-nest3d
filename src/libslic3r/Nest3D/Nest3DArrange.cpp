@@ -1215,7 +1215,8 @@ void arrange_polygons(ArrangePolygons          &selected,
         shapes.extras.push_back(make_extras(selected[shapes.source[s]], meshes[s], ctx, keep_inflation));
     }
 
-    const Points      bed = engine_bed(caller_bed, footprint_margins(selected, shapes, params, ctx.skirt), params, config);
+    const Points      bed = settings.keep_bed_shrink ? caller_bed :
+                                                         engine_bed(caller_bed, footprint_margins(selected, shapes, params, ctx.skirt), params, config);
     const BoundingBox bed_bb(bed);
     Params            p     = engine_params(bed_bb, params, settings, max_plates, selected.size());
     p.ceilings              = rod_ceilings(fixed, bed_bb, params, max_plates);

@@ -63,7 +63,9 @@ them filled; the model only ever over-estimates the space a part takes.
   and the width of its loops. The bed moves by the least of (inflation - that extent) over the selected
   parts. A part whose brim could not be shaped keeps the caller's allowance (its brim width, the skirt's
   distance and loops) in that sum instead. A bed that does not match the printable area less the
-  shrink, as one the caller reshaped, is used as it comes.
+  shrink, as one the caller reshaped, is used as it comes, and so is every bed when the caller sets
+  `keep_bed_shrink`: the CLI does for `--arrange-gap`, whose 2 mm (or half-gap) edge margin is the shrink
+  plus the part's inflation, as with the outline arranger.
 - **Reserved plate area.** Two more full-height obstacles on every plate keep the spacing of the
   excluded regions (1 mm, or half an explicit gap). The first is `bed_exclude_area` read as the one
   polygon the plate draws: the plate hands the arrangers the bounding box of every four points, which
