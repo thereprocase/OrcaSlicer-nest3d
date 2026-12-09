@@ -323,6 +323,24 @@ TEST_CASE("Batched support interface keeps deferred layers away from taller neig
     CHECK_THAT(batched.notes.front(), Catch::Matchers::ContainsSubstring("XY distance"));
 }
 
+TEST_CASE("Batched support interface names the clearance when deeper leads are blocked by it", "[SupportInterfaceBatch]")
+{
+    // The 0.8 mm run is too deep for a 0.2 mm lead, and at every deeper lead the 0.3 mm XY
+    // distance leaves the nozzle cone no room, so the cause is clearance and no lead is offered.
+    DynamicPrintConfig config = batch_config(true);
+    config.set_deserialize_strict({ { "support_interface_top_layers", 6 },
+                                    { "support_interface_batch_lead", 0.2 },
+                                    { "support_object_xy_distance", 0.3 } });
+    Print print;
+    slice(print, config);
+    const auto plan = plan_support_interface_batches(*print.objects().front());
+    REQUIRE(plan.notes.size() == 1);
+    CHECK(plan.notes.front().cause == SupportInterfaceRunNote::Cause::Clearance);
+    CHECK_THAT(plan.notes.front().min_lead, Catch::Matchers::WithinAbs(0., eps));
+    CHECK(plan.notes.front().gap > 0.);
+    CHECK(plan.notes.front().deeper_lead);
+}
+
 TEST_CASE("Batched support interface prints a run as usual around a custom G-code", "[SupportInterfaceBatch]")
 {
     // A pause between two interface layers must still happen between them.
@@ -670,8 +688,11 @@ TEST_CASE("A run that batches whole raises no batching notification", "[SupportI
 {
     Print print;
     slice(print, batch_config(true));
-    for (const PrintStateBase::Warning &w : print.step_state_with_warnings(psWipeTower).warnings)
-        CHECK(w.message.find("Batched interface filament changes") == std::string::npos);
+    // Assert on the whole list: a clean slice has no warnings, and a CHECK inside a loop over
+    // them would leave the case with no assertion, which ctest's --warn NoAssertions fails.
+    const auto warnings = print.step_state_with_warnings(psWipeTower).warnings;
+    CHECK(std::none_of(warnings.begin(), warnings.end(), [](const PrintStateBase::Warning &w) {
+        return w.message.find("Batched interface filament changes") != std::string::npos; }));
 }
 
 TEST_CASE("A pause inside an interface run is named as the reason it is not batched", "[SupportInterfaceBatch][Print]")

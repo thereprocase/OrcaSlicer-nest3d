@@ -1106,14 +1106,33 @@ SupportInterfacePlan plan_support_interface_batches(const PrintObject &object)
         InterfaceRun::Failure     failure;
         std::pair<double, double> close;
         run.batch_layer(0, n - 1, lead, &failure, &close);
-        switch (failure) {
-        case InterfaceRun::Failure::TooDeep:
-            for (double step : run.step_heights())
-                if (step > lead + EPSILON && step <= clearance.max_lead() + EPSILON &&
-                    run.batch_layer(0, n - 1, step) != size_t(-1)) {
+        if (failure == InterfaceRun::Failure::TooDeep) {
+            // When no deeper lead batches the run, the first lead that covers its depth names the
+            // real blocker; reporting NoLeadFits would point at the depth, which a lead does reach.
+            InterfaceRun::Failure     deeper = InterfaceRun::Failure::TooDeep;
+            std::pair<double, double> deeper_close;
+            for (double step : run.step_heights()) {
+                if (step <= lead + EPSILON || step > clearance.max_lead() + EPSILON)
+                    continue;
+                InterfaceRun::Failure     step_failure;
+                std::pair<double, double> step_close;
+                if (run.batch_layer(0, n - 1, step, &step_failure, &step_close) != size_t(-1)) {
                     note.min_lead = step;
                     break;
                 }
+                if (deeper == InterfaceRun::Failure::TooDeep && step_failure != InterfaceRun::Failure::TooDeep) {
+                    deeper       = step_failure;
+                    deeper_close = step_close;
+                }
+            }
+            if (note.min_lead == 0. && deeper != InterfaceRun::Failure::TooDeep) {
+                failure          = deeper;
+                close            = deeper_close;
+                note.deeper_lead = true;
+            }
+        }
+        switch (failure) {
+        case InterfaceRun::Failure::TooDeep:
             note.cause  = note.min_lead > 0. ? SupportInterfaceRunNote::Cause::LeadTooShallow : SupportInterfaceRunNote::Cause::NoLeadFits;
             note.reason = "the run is deeper than a lead of " + format_mm(lead) + " mm covers";
             break;

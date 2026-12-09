@@ -2152,7 +2152,7 @@ static std::string support_interface_run_warning(const PrintObject &object)
         return {};
 
     // Per cause: the runs' Z ranges, and the largest lead, step and gap among them.
-    struct Group { std::string ranges; double min_lead = 0., step = 0., gap = 0.; };
+    struct Group { std::string ranges; double min_lead = 0., step = 0., gap = 0.; bool all_deeper_lead = true; };
     std::map<Cause, Group> groups;
     for (const SupportInterfaceRunNote &note : plan.notes) {
         // Both stack causes get the same sentence.
@@ -2161,6 +2161,7 @@ static std::string support_interface_run_warning(const PrintObject &object)
         g.min_lead = std::max(g.min_lead, note.min_lead);
         g.step     = std::max(g.step, note.step);
         g.gap      = std::max(g.gap, note.gap);
+        g.all_deeper_lead = g.all_deeper_lead && note.deeper_lead;
     }
 
     std::string msg = format(L("Batched interface filament changes on %1%: some support interface runs need more than one "
@@ -2186,9 +2187,15 @@ static std::string support_interface_run_warning(const PrintObject &object)
                             "to keep every interface layer on support that is already printed."), g.ranges);
             break;
         case Cause::Clearance:
-            msg += format(L("At Z %1% mm the nozzle would pass material %2% mm taller than its tip, which needs %3% mm of space "
-                            "beside the interface. A wider Support/object XY distance or a lower Batch lead height lets it batch."),
-                          g.ranges, batch_mm(g.step), batch_mm(g.gap));
+            // A lower lead only helps when no run was blocked at a deeper lead, so each variant is one whole msgid.
+            if (g.all_deeper_lead)
+                msg += format(L("At Z %1% mm the nozzle would pass material %2% mm taller than its tip, which needs %3% mm of space "
+                                "beside the interface. A wider Support/object XY distance lets it batch."),
+                              g.ranges, batch_mm(g.step), batch_mm(g.gap));
+            else
+                msg += format(L("At Z %1% mm the nozzle would pass material %2% mm taller than its tip, which needs %3% mm of space "
+                                "beside the interface. A wider Support/object XY distance or a lower Batch lead height lets it batch."),
+                              g.ranges, batch_mm(g.step), batch_mm(g.gap));
             break;
         }
     }
