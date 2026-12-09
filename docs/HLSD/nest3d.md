@@ -47,6 +47,15 @@ them filled; the model only ever over-estimates the space a part takes.
   The wipe tower and exclusion areas are full-height columns over their polygons. On a bed that is
   not a rectangle, the cells whose centre lies outside its outline are a full-height obstacle on
   every plate.
+- **Gantry rod over a compacted tower.** With "No sparse layers" compacting the prime tower, the
+  arrange job grows the tower's polygon (`compacted_tower_growth`), and the rod sweeps the tower's Y
+  span widened by `extruder_clearance_dist_to_rod` across the whole bed. The adapter hands that band to
+  the engine as a row ceiling at `extruder_clearance_height_to_rod` on the tower's plate: a part whose
+  top is higher may not reach into those rows at any X, while lower parts use them as usual. This is the
+  rule `arrangement::arrange()` applies and `compacted_wipe_tower_clearance()` checks. The part is
+  judged by its footprint, brim and spacing included, so the band holds it slightly further off than
+  the slicer needs. Recentring tests each shift against the ceilings, so the anchor keeps its place
+  where the outline arranger has to drop its final align.
 - **Bed edge.** The printable area is the bed: callers hand over that area pulled in by a bed
   shrink, and the adapter takes the shrink back, since the half spacing every part is grown by already
   keeps parts apart and would count a second time against the edge. A part's footprint may reach the
@@ -54,7 +63,9 @@ them filled; the model only ever over-estimates the space a part takes.
   and the width of its loops. The bed moves by the least of (inflation - that extent) over the selected
   parts. A part whose brim could not be shaped keeps the caller's allowance (its brim width, the skirt's
   distance and loops) in that sum instead. A bed that does not match the printable area less the
-  shrink, as one the caller reshaped, is used as it comes.
+  shrink, as one the caller reshaped, is used as it comes, and so is every bed when the caller sets
+  `keep_bed_shrink`: the CLI does for `--arrange-gap`, whose 2 mm (or half-gap) edge margin is the shrink
+  plus the part's inflation, as with the outline arranger.
 - **Reserved plate area.** Two more full-height obstacles on every plate keep the spacing of the
   excluded regions (1 mm, or half an explicit gap). The first is `bed_exclude_area` read as the one
   polygon the plate draws: the plate hands the arrangers the bounding box of every four points, which
@@ -258,6 +269,8 @@ check outcomes on the arranged model's exact printed geometry, leaving the engin
 
 - every part prints inside the bed outline, rectangular or round, keeps its spacing on the printed
   mesh with or without mirroring, and stays off exclusion regions and fixed parts;
+- a part taller than the rod clearance stays out of a compacted prime tower's Y span at any X, and
+  shorter parts may still use it;
 - a short part goes under an overhang only with stacking on and the clearance met;
 - the result never uses more plates or leaves more parts unplaced than the polygon arranger;
 - small parts fill the hole of a ring, and copies pack at least as densely as a grid of their boxes;

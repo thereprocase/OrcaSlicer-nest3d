@@ -703,6 +703,31 @@ TEST_CASE("A skirt stays on the plate at the bed's corner", "[Nest3D]")
               skirt - Tolerance);
 }
 
+TEST_CASE("With keep_bed_shrink parts keep the shrink plus their inflation from the bed's edge", "[Nest3D]")
+{
+    // The CLI's --arrange-gap margin: a 1.5 mm shrink and the 0.5 mm inflation keep parts 2 mm from the
+    // edge. Nine 39 mm cubes 1 mm apart span 119 mm, which fits the 120 mm printable area only when the
+    // footprints may reach its edge, as they do with the shrink taken back.
+    const bool         keep   = GENERATE(false, true);
+    DynamicPrintConfig config = base_config();
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(120, 0), Vec2d(120, 120), Vec2d(0, 120)}));
+    ArrangeParams params = quiet_params();
+    params.bed_shrink_x = params.bed_shrink_y = 1.5f;
+    ArrangeSettings settings = nest_settings();
+    settings.keep_bed_shrink = keep;
+    Model model;
+    add_object(model, cube(39, 39, 10), 9);
+    const ArrangePolygons items = nest(model, get_shrink_bedpts(&config, params), params, settings, {}, PlatesCap, config);
+    INFO("keep_bed_shrink " << keep);
+    CHECK(unplaced(items) == 0);
+    CHECK(collisions(items) == 0);
+    CHECK((plates_used(items) == 1) == !keep);
+    if (keep)
+        for (const Printed &part : printed(items))
+            CHECK(edge_distance(BoundingBoxf(Vec2d(part.box.min.x(), part.box.min.y()), Vec2d(part.box.max.x(), part.box.max.y())), 120, 120) >=
+                  2. - Tolerance);
+}
+
 TEST_CASE("A start G-code without extrusion leaves the arrangement unchanged", "[Nest3D]")
 {
     const std::string start = "G28 ; home\nG1 Z5 F5000\nG92 E0\nG1 X100 Y-2 F3000\nG1 E-1 F300\n";
@@ -752,6 +777,54 @@ TEST_CASE("Parts keep clear of a fixed part whose Euler angles hide a half turn 
     for (const Printed &p : printed(items))
         near_fixed += p.plate == 0 && closer_than_spacing(p.plan, printed_l);
     CHECK(near_fixed == 0);
+}
+
+TEST_CASE("Parts taller than the rod clearance keep out of a compacted prime tower's Y span", "[Nest3D]")
+{
+    // A tower compacted by "No sparse layers" at X 160-180, Y 90-110, its polygon grown 5 mm past it as
+    // the arrange job grows it. The gantry rod sweeps that Y span widened by the 10 mm rod distance over
+    // the whole bed, so the 40 mm part (rod clearance 25 mm) must print entirely below Y 80 or above
+    // Y 120, at any X, while the 10 mm parts may still use the band. The anchor sits in the band, where
+    // the pile would grow and be centred without the rule. arrangement::arrange() has applied this rule
+    // since upstream 6d563f72c2; without it the slicer rejects the plate.
+    const auto [ax, ay] = GENERATE(std::make_pair(0.5, 0.5), std::make_pair(0.25, 0.5));
+    const Points bed    = rect_bed(200, 200);
+    Model        model;
+    add_object(model, cube(30, 30, 40), 1, "tall");
+    add_object(model, cube(20, 20, 10), 4, "short");
+
+    ArrangePolygon tower;
+    tower.poly.contour   = Polygon({Point(scaled(155.), scaled(85.)), Point(scaled(185.), scaled(85.)), Point(scaled(185.), scaled(115.)),
+                                    Point(scaled(155.), scaled(115.))});
+    tower.is_virt_object = true;
+    tower.is_wipe_tower  = true;
+    tower.bed_idx        = 0;
+    tower.inflation      = scaled(0.5 * Spacing);
+
+    ArrangeParams params           = quiet_params();
+    params.align_center            = Vec2d(ax, ay);
+    params.compacted_tower         = true;
+    params.compacted_tower_growth  = scaled(5.);
+    params.clearance_height_to_rod = 25.f;
+    params.clearance_dist_to_rod   = 10.f;
+
+    const ArrangePolygons items = nest(model, bed, params, nest_settings(), {tower});
+    INFO("anchor " << ax << ", " << ay);
+    REQUIRE(unplaced(items) == 0);
+    CHECK(plates_used(items) == 1);
+    CHECK(off_bed(items, bed) == 0);
+    CHECK(collisions(items) == 0);
+    int short_in_band = 0;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const BoundingBoxf3 box = bounding_box(printed_mesh(*items[i].instance));
+        if (items[i].instance->get_object()->name == "tall") {
+            INFO("tall part spans Y " << box.min.y() << " to " << box.max.y());
+            CHECK((box.max.y() <= 80. + Tolerance || box.min.y() >= 120. - Tolerance));
+        } else
+            short_in_band += box.max.y() > 80. && box.min.y() < 120.;
+    }
+    // The band holds only tall parts back.
+    CHECK(short_in_band > 0);
 }
 
 TEST_CASE("A part larger than the bed is left unplaced and the rest still arranges", "[Nest3D]")

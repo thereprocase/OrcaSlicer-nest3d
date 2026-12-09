@@ -449,10 +449,16 @@ public:
     Builder(std::vector<Strand>& strands, const std::map<size_t, Attachment>& parent, double w)
         : m_strands(strands), m_w(w), m_zone(zone_spacings * w)
     {
-        for (const auto& [child, attachment] : parent) {
+        for (const auto& [child, attachment] : parent)
             if (attachment.reversed)
                 std::reverse(m_strands[child].begin(), m_strands[child].end());
-            m_children[{attachment.parent, attachment.host_ring}].push_back(child);
+        // build_tree indexed host_ring into the parent strand before any reversal; a parent that was
+        // itself reversed above now holds that ring at the mirrored index.
+        for (const auto& [child, attachment] : parent) {
+            const auto host = parent.find(attachment.parent);
+            const bool host_reversed = host != parent.end() && host->second.reversed;
+            const size_t host_ring = host_reversed ? m_strands[attachment.parent].size() - 1 - attachment.host_ring : attachment.host_ring;
+            m_children[{attachment.parent, host_ring}].push_back(child);
         }
         const size_t n = std::max<size_t>(8, size_t(std::ceil(m_zone / step_mm)));
         for (size_t k = 0; k < n; ++k) {

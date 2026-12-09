@@ -1,7 +1,13 @@
 #include "ParameterUtils.hpp"
-#include "PrintConfig.hpp"
 #include "Config.hpp"
+#include "PrintConfig.hpp"
+#include "calib.hpp"
+#include <boost/algorithm/string/classification.hpp>
+#include <boost/algorithm/string/constants.hpp>
+#include <boost/algorithm/string/split.hpp>
+#include <boost/algorithm/string/trim.hpp>
 #include <boost/log/trivial.hpp>
+#include <algorithm>
 #include <cassert>
 #include <vector>
 #include <cstddef>
@@ -49,19 +55,10 @@ std::vector<InputShaperType> calibration_input_shaper_types(GCodeFlavor flavor)
     }
 }
 
-// Check if the machine supports Junction Deviation (Marlin firmware with machine_max_junction_deviation > 0)
+// The recipes' pointer form of calib.hpp's check; a missing config corners by jerk.
 bool has_junction_deviation(const DynamicPrintConfig* printer_config)
 {
-    if (!printer_config) {
-        return false;
-    }
-    const auto gcode_flavor = printer_config->option<ConfigOptionEnum<GCodeFlavor>>("gcode_flavor");
-    const auto junction_dev = printer_config->option<ConfigOptionFloats>("machine_max_junction_deviation");
-    return gcode_flavor &&
-           gcode_flavor->value == GCodeFlavor::gcfMarlinFirmware &&
-           junction_dev &&
-           !junction_dev->values.empty() &&
-           junction_dev->values.front() > 0.0;
+    return printer_config != nullptr && has_junction_deviation(*printer_config);
 }
 
 std::vector<LayerPrintSequence> get_other_layers_print_sequence(int sequence_nums, const std::vector<int> &sequence)
@@ -141,6 +138,52 @@ int get_index_for_extruder_parameter(const DynamicPrintConfig &config, const std
     }
 
     return variant_index;
+}
+
+bool add_process_columns_for_new_tools(DynamicPrintConfig &process_config, const DynamicPrintConfig &printer_config)
+{
+    auto       *ids      = process_config.option<ConfigOptionInts>("print_extruder_id");
+    auto       *variants = process_config.option<ConfigOptionStrings>("print_extruder_variant");
+    const auto *tools    = printer_config.option<ConfigOptionStrings>("extruder_variant_list");
+    // A single column is shared by every tool; splitting it would make an edit reach the first tool only.
+    if (ids == nullptr || variants == nullptr || tools == nullptr || ids->size() < 2 || ids->size() != variants->size())
+        return false;
+
+    const size_t        columns = ids->size();
+    std::vector<size_t> sources; // the column each added one copies
+    for (int tool = 1; tool <= int(tools->size()); ++tool) {
+        if (std::find(ids->values.begin(), ids->values.end(), tool) != ids->values.end())
+            continue;
+        std::vector<std::string> tool_variants;
+        boost::split(tool_variants, tools->get_at(tool - 1), boost::is_any_of(","), boost::token_compress_on);
+        for (std::string &variant : tool_variants) {
+            boost::trim(variant);
+            if (variant.empty())
+                continue;
+            // Without a tool 1 column of this variant, the first column, which slicing falls back to.
+            size_t source = 0;
+            for (size_t i = 0; i < columns; ++i)
+                if (ids->values[i] == 1 && variants->values[i] == variant) {
+                    source = i;
+                    break;
+                }
+            ids->values.push_back(tool);
+            variants->values.push_back(variant);
+            sources.push_back(source);
+        }
+    }
+    if (sources.empty())
+        return false;
+
+    for (const std::string &key : print_options_with_variant) {
+        auto *opt = dynamic_cast<ConfigOptionVectorBase *>(process_config.option(key));
+        // An option with fewer values than columns gives the missing ones its first value already.
+        if (opt == nullptr || opt == ids || opt == variants || opt->size() != columns)
+            continue;
+        for (size_t source : sources)
+            opt->set_at(opt, opt->size(), source);
+    }
+    return true;
 }
 
 }; // namespace Slic3r

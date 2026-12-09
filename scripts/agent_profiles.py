@@ -469,7 +469,9 @@ def advance_cloud(path, session, polls=3, interval=1.0, retry=False):
         if retry and operation['status'] == 'failed' and operation.get('reason') in (
                 'authentication_required', 'upload_rejected_401', 'upload_rejected_403'):
             save_operation(path, operation, 'pending', 'credentials_retry')
-        if operation['status'] in ('conflicted', 'failed'):
+        # A verified push is final: polling again would report a later edit by another device as
+        # a conflict and overwrite the record of a push that succeeded.
+        if operation['status'] in ('verified', 'conflicted', 'failed'):
             return operation_result(path, operation)
         attempted_here = False
         for poll in range(polls):
@@ -685,6 +687,11 @@ def advance_sync(path, session, command, polls=3, interval=1.0, retry=False):
             raise ValueError('Sync plan changed; create a new operation')
         if plan['account_id'] != session.account:
             raise ValueError('Sync operation belongs to another account')
+        if operation['status'] == 'verified':
+            # Local data and baseline were committed before this status was written; rechecking
+            # the file would report a later local edit as a conflict in a sync that succeeded.
+            return {'status': 'verified', 'reason': operation.get('reason'), 'receipt': str(path),
+                    'gui_loaded': 'unknown'}
         binding = plan['binding']
         library = binding_library(binding)
         with operation_lock(plan['binding_path'] + '.lock'), operation_lock(library / '.agent-profiles.lock'):

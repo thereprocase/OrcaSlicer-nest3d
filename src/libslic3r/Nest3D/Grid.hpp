@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace Slic3r { namespace nest3d {
@@ -85,6 +86,10 @@ struct Board
     std::vector<Span>     spans;
     std::vector<uint64_t> bits;
     std::vector<int>      summed_area; // (w + 1) x (h + 1): occupied cells below and left of each corner
+    // Per row, the height no part reaching into that row may rise above (Params::ceilings), and the
+    // lowest of them; empty and Inf while the plate has none.
+    std::vector<float>    ceilings;
+    float                 lowest_ceiling = std::numeric_limits<float>::infinity();
 
     Board() = default;
     Board(int width, int height, double gap = Inf)
@@ -100,6 +105,28 @@ struct Board
     }
 
     const Span &span(int x, int y) const { return spans[size_t(y) * w + x]; }
+
+    // Lowers the ceiling of row y to z.
+    void lower_ceiling(int y, float z)
+    {
+        if (ceilings.empty())
+            ceilings.assign(size_t(h), std::numeric_limits<float>::infinity());
+        ceilings[size_t(y)] = std::min(ceilings[size_t(y)], z);
+        lowest_ceiling      = std::min(lowest_ceiling, z);
+    }
+
+    // True when the footprint with its tight rect in rows [y, y + fp.h) stays under every ceiling there.
+    // A part is judged by its top over its whole extent in Y, as the slicer judges an object under the
+    // gantry rod, however low it is in the rows the ceiling covers.
+    bool under_ceilings(const Footprint &fp, int y) const
+    {
+        if (fp.top <= lowest_ceiling)
+            return true;
+        for (int row = std::max(y, 0); row < std::min(y + fp.h, h); ++row)
+            if (fp.top > ceilings[size_t(row)])
+                return false;
+        return true;
+    }
 
     // The 64 cells of row y from cell x, -64 <= x <= w, as bits 0 to 63. Rows off the bed are full.
     uint64_t row_bits(int y, int x) const
@@ -171,7 +198,7 @@ struct Board
     // True when the footprint with its tight rect at (x, y) lies on the bed and collides with nothing.
     bool fits(const Footprint &fp, int x, int y) const
     {
-        if (!fp.usable || x < 0 || y < 0 || x + fp.w > w || y + fp.h > h)
+        if (!fp.usable || x < 0 || y < 0 || x + fp.w > w || y + fp.h > h || !under_ceilings(fp, y))
             return false;
         // The summed-area table settles a rect with no occupied cell and, without stacking, one with more
         // occupied cells than the footprint leaves empty.

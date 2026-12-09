@@ -14,6 +14,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+# Matches kLocalAgentApiDefaultPort in src/slic3r/GUI/LocalAgentApi.hpp; 13619 belongs to the MCP endpoint.
+DEFAULT_PORT = 13620
+
+
 class ClientError(Exception):
     pass
 
@@ -28,7 +32,7 @@ def endpoint(url):
     try:
         parsed = urlsplit(url)
         address = ipaddress.ip_address(parsed.hostname or '')
-        port = parsed.port if parsed.port is not None else 13619
+        port = parsed.port if parsed.port is not None else DEFAULT_PORT
         if (parsed.scheme != 'http' or not address.is_loopback or parsed.username
                 or parsed.password or parsed.path not in ('', '/')
                 or parsed.query or parsed.fragment or not 1 <= port <= 65535):
@@ -157,7 +161,7 @@ def run(args):
 def main(argv=None):
     parser = Parser(description=__doc__)
     parser.add_argument('command', choices=('status', 'presets', 'sync'))
-    parser.add_argument('--url', default='http://127.0.0.1:13619')
+    parser.add_argument('--url', default='http://127.0.0.1:' + str(DEFAULT_PORT))
     parser.add_argument('--token-file')
     parser.add_argument('--wait', action='store_true')
     parser.add_argument('--timeout', type=float, default=60,

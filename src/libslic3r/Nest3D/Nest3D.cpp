@@ -154,6 +154,8 @@ private:
         int own = 0;
         for (const Obstacle &o : obstacles)
             own = std::max(own, o.plate + 1);
+        for (const Ceiling &c : m_params.ceilings)
+            own = std::max(own, c.plate + 1);
         m_fixed_plates.resize(size_t(own) + 1);
         m_params.parallel_for(m_fixed_plates.size(), [&](size_t k) {
             m_fixed_plates[k] = plate_with_obstacles(obstacles, int(k) < own ? int(k) : -1);
@@ -265,6 +267,12 @@ private:
                         for (int bx = bx0; bx <= bx1; ++bx)
                             plate.board.add(bx, by, s);
                 }
+        }
+        for (const Ceiling &c : m_params.ceilings) {
+            if (c.plate != index && c.plate >= 0)
+                continue;
+            for (int y = cell_at(c.y0); y <= cell_ending_at(c.y1, m_bed_h); ++y)
+                plate.board.lower_ceiling(y, float(c.z));
         }
         plate.board.update_summed_area(0, m_bed_h);
         return plate;

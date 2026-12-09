@@ -116,6 +116,20 @@ TEST_CASE("Disabled brick layers leave every wall at nominal height", "[Staggere
     REQUIRE(paths > 0);
 }
 
+// The staggering pass reads the flag of the region that holds merged walls, so a modifier that
+// disagrees on it must keep walls of its own.
+TEST_CASE("Regions that disagree on brick layers do not share walls", "[StaggeredPerimeters]")
+{
+    Print print;
+    Model model;
+    Test::init_print(std::vector<TriangleMesh>{make_cube(10., 10., 2.)}, print, model, config(true), nullptr, false);
+    const PrintRegionConfig &region_config = print.objects().front()->printing_region(0).config();
+    PrintRegionConfig changed = region_config;
+    changed.staggered_perimeters.value = !changed.staggered_perimeters.value;
+    CHECK(Layer::is_perimeter_compatible(print, PrintRegion(region_config), PrintRegion(region_config)));
+    CHECK_FALSE(Layer::is_perimeter_compatible(print, PrintRegion(region_config), PrintRegion(changed)));
+}
+
 TEST_CASE("Brick-layer travel lifts vertically before XY and descends at the destination", "[StaggeredPerimeters]")
 {
     Print print;

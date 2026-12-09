@@ -394,6 +394,31 @@ Params engine_params(const BoundingBox &bed_bb, const ArrangeParams &params, con
     return p;
 }
 
+// The rod rule of arrangement::arrange() (Arrange.cpp objfunc, as compacted_wipe_tower_clearance()
+// checks it): with a prime tower compacted by "No sparse layers", nothing taller than the rod clearance
+// may come within clearance_dist_to_rod of the tower's Y span, at any X. The tower's polygon was grown
+// by compacted_tower_growth past the tower, which is taken off again. Parts are judged by their
+// footprint, which holds their brim and spacing, so the band keeps them a little further off than the
+// outline arranger does. Upstream also turns off the final align, whose shift is blind to the rule;
+// the engine's recentring tests every shift against these bands, so align_center stays as it is.
+std::vector<Ceiling> rod_ceilings(const ArrangePolygons &fixed, const BoundingBox &bed_bb, const ArrangeParams &params,
+                                  int max_plates)
+{
+    std::vector<Ceiling> ceilings;
+    if (params.compacted_tower_growth < 0)
+        return ceilings;
+    for (const ArrangePolygon &ap : fixed) {
+        if (!ap.is_wipe_tower || ap.bed_idx < 0 || ap.bed_idx >= max_plates)
+            continue;
+        const BoundingBox tower = get_extents(ap.transformed_poly());
+        const coord_t     y0    = tower.min.y() + params.compacted_tower_growth - bed_bb.min.y();
+        const coord_t     y1    = tower.max.y() - params.compacted_tower_growth - bed_bb.min.y();
+        ceilings.push_back({ap.bed_idx, unscaled(y0) - params.clearance_dist_to_rod, unscaled(y1) + params.clearance_dist_to_rod,
+                            double(params.clearance_height_to_rod)});
+    }
+    return ceilings;
+}
+
 // The convex hull in the plane of a shape's triangles and, if it has one, its brim.
 Polygon shape_hull(const std::vector<Triangle> &mesh, const ExPolygons &brim)
 {
@@ -1190,9 +1215,11 @@ void arrange_polygons(ArrangePolygons          &selected,
         shapes.extras.push_back(make_extras(selected[shapes.source[s]], meshes[s], ctx, keep_inflation));
     }
 
-    const Points      bed = engine_bed(caller_bed, footprint_margins(selected, shapes, params, ctx.skirt), params, config);
+    const Points      bed = settings.keep_bed_shrink ? caller_bed :
+                                                         engine_bed(caller_bed, footprint_margins(selected, shapes, params, ctx.skirt), params, config);
     const BoundingBox bed_bb(bed);
-    const Params      p     = engine_params(bed_bb, params, settings, max_plates, selected.size());
+    Params            p     = engine_params(bed_bb, params, settings, max_plates, selected.size());
+    p.ceilings              = rod_ceilings(fixed, bed_bb, params, max_plates);
     build_candidates(shapes, selected, params, config, settings, p.cell_mm, meshes);
     Obstacles         obstacles = build_obstacles(fixed, bed, params, config, settings, group, max_plates, p.cell_mm, ctx);
     const coord_t     reserved_inflation = exclusion_inflation(params);

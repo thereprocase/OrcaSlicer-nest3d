@@ -63,7 +63,7 @@ jobs:
         timeout-minutes: 20
         shell: bash
         run: |
-          tar -xvf build_tests.tar
+          tar -xf build_tests.tar
           # Every platform builds with a multi-config generator (build_linux.sh uses Ninja
           # Multi-Config), so ctest needs the config: without it, plain add_test() tests
           # lose their labels and report "Not Run".
@@ -76,7 +76,7 @@ jobs:
           path: ${{ inputs.test-dir }}/**/*.log
       - name: Upload Crash Dumps
         if: ${{ failure() && runner.os == 'Windows' && !vars.SELF_HOSTED }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: crash-dumps-${{ inputs.artifact }}
           path: ${{ runner.temp }}/crash-dumps

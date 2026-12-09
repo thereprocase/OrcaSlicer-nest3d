@@ -112,15 +112,19 @@ public:
     // The best hit in the rows of `band` of `bands`.
     Hit scan_band(int band, int bands)
     {
+        // Without stacking, positions are accepted by counting blocked cells and never reach Board::fits,
+        // so the rows where the part would rise above a ceiling are skipped here.
         for (int y = m_pivot_y + band; y <= m_last_y; y += bands) {
             if (row_cannot_win(y))
                 break;
-            scan_row(y);
+            if (m_board.under_ceilings(m_fp, y))
+                scan_row(y);
         }
         for (int y = m_pivot_y - 1 - band; y >= 0; y -= bands) {
             if (row_cannot_win(y))
                 break;
-            scan_row(y);
+            if (m_board.under_ceilings(m_fp, y))
+                scan_row(y);
         }
         return m_best;
     }

@@ -1,4 +1,5 @@
 #include <catch2/catch_all.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <functional>
@@ -323,6 +324,24 @@ TEST_CASE("Batched support interface keeps deferred layers away from taller neig
     CHECK_THAT(batched.notes.front(), Catch::Matchers::ContainsSubstring("XY distance"));
 }
 
+TEST_CASE("Batched support interface names the clearance when deeper leads are blocked by it", "[SupportInterfaceBatch]")
+{
+    // The 0.8 mm run is too deep for a 0.2 mm lead, and at every deeper lead the 0.3 mm XY
+    // distance leaves the nozzle cone no room, so the cause is clearance and no lead is offered.
+    DynamicPrintConfig config = batch_config(true);
+    config.set_deserialize_strict({ { "support_interface_top_layers", 6 },
+                                    { "support_interface_batch_lead", 0.2 },
+                                    { "support_object_xy_distance", 0.3 } });
+    Print print;
+    slice(print, config);
+    const auto plan = plan_support_interface_batches(*print.objects().front());
+    REQUIRE(plan.notes.size() == 1);
+    CHECK(plan.notes.front().cause == SupportInterfaceRunNote::Cause::Clearance);
+    CHECK_THAT(plan.notes.front().min_lead, Catch::Matchers::WithinAbs(0., eps));
+    CHECK(plan.notes.front().gap > 0.);
+    CHECK(plan.notes.front().deeper_lead);
+}
+
 TEST_CASE("Batched support interface prints a run as usual around a custom G-code", "[SupportInterfaceBatch]")
 {
     // A pause between two interface layers must still happen between them.
@@ -337,6 +356,40 @@ TEST_CASE("Batched support interface prints a run as usual around a custom G-cod
     REQUIRE(plan.notes.size() == 1);
     CHECK(plan.notes.front().cause == SupportInterfaceRunNote::Cause::CustomGCode);
     CHECK(plan.notes.front().batches == 0);
+}
+
+TEST_CASE("A pause added after slicing re-plans the batched interface run", "[SupportInterfaceBatch]")
+{
+    // The plan is built with the tool ordering in psWipeTower; a pause added from the preview slider
+    // must invalidate that step, or the export would batch the run across the pause.
+    auto add_pause = [](Model &model) {
+        model.plates_custom_gcodes[model.curr_plate_index].gcodes.push_back({ 5.8, CustomGCode::PausePrint, 1, "", "" });
+    };
+    for (const bool batch : { true, false }) {
+        SECTION(batch ? "batching on" : "batching off") {
+            const DynamicPrintConfig config = batch_config(batch);
+            Print print;
+            Model model;
+            init_print({ capped_pillar() }, print, model, config);
+            print.apply(model, config);
+            const Parsed before = parse(gcode(print));
+            CHECK(before.batches.size() == (batch ? 1 : 0));
+            REQUIRE(print.is_step_done(psWipeTower));
+
+            add_pause(model);
+            print.apply(model, config);
+            // Without batching a pause leaves the tool ordering valid, as upstream intends.
+            CHECK(print.is_step_done(psWipeTower) == !batch);
+            CHECK_FALSE(print.is_step_done(psGCodeExport));
+
+            const Parsed after = parse(gcode(print));
+            CHECK(after.batches.empty());
+            if (batch) {
+                REQUIRE(after.notes.size() == 1);
+                CHECK_THAT(after.notes.front(), Catch::Matchers::ContainsSubstring("custom G-code at Z 5.80"));
+            }
+        }
+    }
 }
 
 TEST_CASE("Batched support interface prints inside the owning object's exclude-object label", "[SupportInterfaceBatch]")
@@ -670,8 +723,11 @@ TEST_CASE("A run that batches whole raises no batching notification", "[SupportI
 {
     Print print;
     slice(print, batch_config(true));
-    for (const PrintStateBase::Warning &w : print.step_state_with_warnings(psWipeTower).warnings)
-        CHECK(w.message.find("Batched interface filament changes") == std::string::npos);
+    // Assert on the whole list: a clean slice has no warnings, and a CHECK inside a loop over
+    // them would leave the case with no assertion, which ctest's --warn NoAssertions fails.
+    const auto warnings = print.step_state_with_warnings(psWipeTower).warnings;
+    CHECK(std::none_of(warnings.begin(), warnings.end(), [](const PrintStateBase::Warning &w) {
+        return w.message.find("Batched interface filament changes") != std::string::npos; }));
 }
 
 TEST_CASE("A pause inside an interface run is named as the reason it is not batched", "[SupportInterfaceBatch][Print]")

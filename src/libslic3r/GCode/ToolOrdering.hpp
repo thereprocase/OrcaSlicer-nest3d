@@ -513,6 +513,9 @@ struct SupportInterfaceRunNote {
     // For Clearance: the step beside the interface and the gap the nozzle needs there.
     double      step     = 0.;
     double      gap      = 0.;
+    // For Clearance: the configured lead is too shallow and the clearance failure was found at a
+    // deeper lead, so only a wider XY distance helps; a lower lead cannot.
+    bool        deeper_lead = false;
     double      bottom_z = 0.;
     double      top_z    = 0.;
     // Batches the run prints as, and layers it prints as usual, one filament change each.

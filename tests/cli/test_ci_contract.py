@@ -38,14 +38,46 @@ class PortableTests(unittest.TestCase):
                      'build_macos_universal', 'unit_tests_linux_x86_64',
                      'unit_tests_linux_aarch64', 'unit_tests_windows_x64',
                      'unit_tests_windows_arm64', 'unit_tests_macos_arm64',
-                     'unit_tests_flatpak_x86_64', 'unit_tests_flatpak_aarch64',
-                     'slice_check_linux'):
+                     'flatpak',
+                     'slice_check_linux', 'mcp_sweep_linux_x86_64'):
             self.assertIn('- ' + gate + '\n', needs)
         condition = publish.split('    if:', 1)[1].split('    runs-on:', 1)[0]
         self.assertIn('!failure()', condition)
         for gate in ('check_repro_build_wiring', 'build_linux', 'build_windows', 'slice_check_linux',
                      'unit_tests_linux_x86_64', 'unit_tests_windows_x64'):
             self.assertIn(f"needs.{gate}.result == 'success'", condition)
+        self.assertIn("needs.mcp_sweep_linux_x86_64.result == 'success'", condition)
+
+    def test_repro_dev_push_runs_are_not_cancelled_mid_publish(self):
+        # Cancelling a run cancels its publish job too, part way through updating the rolling release.
+        workflow = (ROOT / '.github/workflows/build_all.yml').read_text()
+        header = workflow.split('\njobs:', 1)[0]
+        cancel = re.search(r'^  cancel-in-progress: (.*)$', header, re.M).group(1)
+        self.assertNotIn('push', cancel)
+        # Without cancellation an older run can finish last; it must not move the nightly back.
+        steps = workflow.split('  publish_repro_nightly:', 1)[1].split('    steps:', 1)[1]
+        self.assertIn('compare/repro-nightly...$GITHUB_SHA', steps)
+        self.assertIn("if: steps.order.outputs.publish == 'true'",
+                      steps.split('publish_repro_nightly.py', 1)[0])
+
+    def test_workflow_run_triggers_name_existing_workflows(self):
+        workflows = ROOT / '.github/workflows'
+        # A workflow without a top-level name is known by its path.
+        names = {(match.group(1).strip('"\'') if (match := re.search(r'^name: *(.+?) *$', path.read_text(), re.M))
+                  else f'.github/workflows/{path.name}') for path in workflows.glob('*.yml')}
+        for path in workflows.glob('*.yml'):
+            for listed in re.findall(r'workflow_run:\s*\n\s*workflows: *\[([^\]]*)\]', path.read_text()):
+                for name in re.findall(r'"([^"]+)"', listed):
+                    self.assertIn(name, names, f'{path.name} waits for a workflow named {name!r}')
+
+    def test_nsis_signing_uses_the_installed_nsis(self):
+        # setup_nsis.ps1 owns the NSIS location and version; the signing steps must follow it.
+        workflow = (ROOT / '.github/workflows/build_orca.yml').read_text()
+        setup = (ROOT / 'scripts/ci/setup_nsis.ps1').read_text()
+        for name in re.findall(r'env\.(NSIS_\w+)', workflow) + re.findall(r'\$env:(NSIS_\w+)', workflow):
+            self.assertRegex(setup, rf'"{name}=.*GITHUB_ENV')
+        self.assertIn('${{ env.NSIS_DIR }}/Plugins', workflow)
+        self.assertNotRegex(workflow, r'(runner\.temp \}\}|RUNNER_TEMP)/nsis/')
 
     def test_fork_builds_macos_only_on_request(self):
         # Hosted macOS runners are contended; the fork builds macOS only from a manual run with build-macos.
