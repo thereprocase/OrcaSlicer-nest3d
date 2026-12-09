@@ -357,6 +357,40 @@ TEST_CASE("Batched support interface prints a run as usual around a custom G-cod
     CHECK(plan.notes.front().batches == 0);
 }
 
+TEST_CASE("A pause added after slicing re-plans the batched interface run", "[SupportInterfaceBatch]")
+{
+    // The plan is built with the tool ordering in psWipeTower; a pause added from the preview slider
+    // must invalidate that step, or the export would batch the run across the pause.
+    auto add_pause = [](Model &model) {
+        model.plates_custom_gcodes[model.curr_plate_index].gcodes.push_back({ 5.8, CustomGCode::PausePrint, 1, "", "" });
+    };
+    for (const bool batch : { true, false }) {
+        SECTION(batch ? "batching on" : "batching off") {
+            const DynamicPrintConfig config = batch_config(batch);
+            Print print;
+            Model model;
+            init_print({ capped_pillar() }, print, model, config);
+            print.apply(model, config);
+            const Parsed before = parse(gcode(print));
+            CHECK(before.batches.size() == (batch ? 1 : 0));
+            REQUIRE(print.is_step_done(psWipeTower));
+
+            add_pause(model);
+            print.apply(model, config);
+            // Without batching a pause leaves the tool ordering valid, as upstream intends.
+            CHECK(print.is_step_done(psWipeTower) == !batch);
+            CHECK_FALSE(print.is_step_done(psGCodeExport));
+
+            const Parsed after = parse(gcode(print));
+            CHECK(after.batches.empty());
+            if (batch) {
+                REQUIRE(after.notes.size() == 1);
+                CHECK_THAT(after.notes.front(), Catch::Matchers::ContainsSubstring("custom G-code at Z 5.80"));
+            }
+        }
+    }
+}
+
 TEST_CASE("Batched support interface prints inside the owning object's exclude-object label", "[SupportInterfaceBatch]")
 {
     // Skipping the object on the printer has to skip its batch too: Bambu firmware by M624/M625,

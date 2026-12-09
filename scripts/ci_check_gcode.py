@@ -60,7 +60,7 @@ MARKER = "<!-- check-gcode-comment -->"
 HEADING = "## Sliced G-code comparison"
 BOT_LOGIN = "github-actions[bot]"
 REPORT_LIMIT = 256 * 1024
-NO_BUILD = ("This commit has no `Build all` run, so there is nothing to compare. Either the pull request "
+NO_BUILD = ("This commit has no `Repro build and test` run, so there is nothing to compare. Either the pull request "
             "changes no file that is built, or its base branch is not `main` or a `release/` branch.")
 NO_COMPARISON = ("The build of this commit made no comparison: its slice check failed or did not run, "
                  "the build predates the comparison, or its artifact expired.")

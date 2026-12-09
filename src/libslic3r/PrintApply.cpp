@@ -1777,7 +1777,12 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
         //BBS: replace model custom gcode with current plate custom gcode
         m_model.curr_plate_index = model.curr_plate_index;
         if (m_model.get_curr_plate_custom_gcodes() != model.get_curr_plate_custom_gcodes()) {
-            update_apply_status(num_extruders_changed ||
+            // The batched support interface plan, built with the tool ordering in psWipeTower, refuses to
+            // batch a run across any custom G-code (pause, colour change, custom), so with batching on every
+            // custom G-code type invalidates the tool ordering, as tool changes do.
+            const bool interface_batching = std::any_of(m_objects.begin(), m_objects.end(),
+                [](const PrintObject *object) { return object->config().support_interface_batch.value; });
+            update_apply_status(num_extruders_changed || interface_batching ||
                 // Tool change G-codes are applied as color changes for a single extruder printer, no need to invalidate tool ordering.
                 //FIXME The tool ordering may be invalidated unnecessarily if the custom_gcode_per_print_z.mode is not applicable
                 // to the active print / model state, and then it is reset, so it is being applicable, but empty, thus the effect is the same.
