@@ -316,7 +316,7 @@ def pr_run(run_id, status="completed", conclusion="success", head_repo=HEAD_REPO
 
 
 class CommentFake(FakeApi):
-    """A repository with pull requests, Build all runs, artifacts and the pull request's comments."""
+    """A repository with pull requests, build runs, artifacts and the pull request's comments."""
 
     def __init__(self, pulls, runs=(), artifacts=None, comments=()):
         super().__init__()
@@ -370,12 +370,12 @@ class CommentTest(unittest.TestCase):
     def test_a_pull_request_into_another_branch_is_told_why_there_is_no_report(self):
         api = CommentFake([pull(base="feature/x")], [pr_run(1)], {1: report_artifact()})
         body = self.posted(self.run_comment(api))
-        self.assertIn("no `Build all` run", body)
+        self.assertIn(cc.NO_BUILD, body)
         self.assertNotIn("G-code changed", body)
 
     def test_a_commit_without_a_build_is_told_why(self):
         body = self.posted(self.run_comment(CommentFake([pull()])))
-        self.assertIn("no `Build all` run", body)
+        self.assertIn(cc.NO_BUILD, body)
         self.assertTrue(body.startswith(cc.MARKER))
 
     def test_a_build_still_running_waits_for_its_own_completion(self):
@@ -394,7 +394,7 @@ class CommentTest(unittest.TestCase):
         api = CommentFake([pull()], [pr_run(2, head_repo="other/repo")], {2: report_artifact("forged\n")})
         body = self.posted(self.run_comment(api))
         self.assertNotIn("forged", body)
-        self.assertIn("no `Build all` run", body)
+        self.assertIn(cc.NO_BUILD, body)
 
     def test_a_run_from_another_branch_of_the_same_repository_is_not_used(self):
         api = CommentFake([pull()], [pr_run(2, branch="other")], {2: report_artifact("forged\n")})
