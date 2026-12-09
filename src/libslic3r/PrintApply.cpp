@@ -1431,10 +1431,19 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
     }
 
     // A plate's filament maps can be longer than the filament list after a printer switch removes filaments.
-    if (const auto* diameter_opt = new_full_config.option<ConfigOptionFloats>("filament_diameter"); diameter_opt && !diameter_opt->values.empty())
+    // A shorter filament_map (CLI and test configs that never size it) is padded with nozzle 1, the
+    // value the range check below gives any unusable entry. In the auto map modes the block after
+    // print_config_diffs() copies the incoming map over the one the grouping wrote back, without
+    // invalidating anything, so a short map would replace the sized one under a still-valid tool
+    // ordering and export would index it per filament out of bounds. The volume and nozzle maps
+    // stay unpadded: their readers check the size and fall back when it does not match.
+    if (const auto* diameter_opt = new_full_config.option<ConfigOptionFloats>("filament_diameter"); diameter_opt && !diameter_opt->values.empty()) {
         for (const char* key : {"filament_map", "filament_volume_map", "filament_nozzle_map"})
             if (auto* map_opt = new_full_config.option<ConfigOptionInts>(key); map_opt && map_opt->values.size() > diameter_opt->values.size())
                 map_opt->values.resize(diameter_opt->values.size());
+        if (auto* map_opt = new_full_config.option<ConfigOptionInts>("filament_map"); map_opt && map_opt->values.size() < diameter_opt->values.size())
+            map_opt->values.resize(diameter_opt->values.size(), 1);
+    }
 
     // A value outside [1, nozzle count] means nozzle 1. Normalize it here so the slicing engine
     // (Extruder::extruder_id(), the machine envelope, the variant expansion and the snapshot below)
