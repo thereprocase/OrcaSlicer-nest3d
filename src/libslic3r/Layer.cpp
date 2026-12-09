@@ -252,7 +252,10 @@ bool Layer::is_perimeter_compatible(const Print& print, const PrintRegion& a, co
         && config.seam_slope_entire_loop  == other_config.seam_slope_entire_loop
         && config.seam_slope_min_length   == other_config.seam_slope_min_length
         && config.seam_slope_steps        == other_config.seam_slope_steps
-        && config.seam_slope_inner_walls  == other_config.seam_slope_inner_walls;
+        && config.seam_slope_inner_walls  == other_config.seam_slope_inner_walls
+        // Orca: the staggering pass reads this flag from the region that holds the merged walls, so a
+        // modifier that disagrees would have its walls staggered (or left nominal) by the other region's setting.
+        && config.staggered_perimeters    == other_config.staggered_perimeters;
 }
 
 // Orca: The parts of `slices` over the void wide enough to be bridged. Narrower ones, as the overhang a sloped wall
