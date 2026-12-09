@@ -33,7 +33,10 @@ TOOLCHANGER = "MyToolChanger 0.4 nozzle"
 TOOLCHANGER_STD = "0.20mm Standard @MyToolChanger"
 TOOLCHANGER_PLA = "Generic PLA @MyToolChanger"
 # The printer's Extruder page's Retraction group, in the tab's order (publishable_printer_retraction_options()).
+# The three retraction_* keys after deretraction_speed belong to this fork's retraction guard; upstream's group
+# has ten keys, this one has 13.
 RETRACTION_KEYS = ["retraction_length", "retract_restart_extra", "retraction_speed", "deretraction_speed",
+                   "retraction_count_max", "retraction_extrusion_window", "retraction_minimum_extrusion",
                    "retraction_minimum_travel", "retract_when_changing_layer", "wipe", "wipe_distance",
                    "retract_before_wipe", "retract_after_wipe"]
 # The entry's terms for the presets it names often.
@@ -1895,12 +1898,13 @@ class PresetsTest:
         t.equal(f"{s} 11: no setting on a numbered extruder page", self.numbered(), [])
 
     def extruder_page(self, label):
-        """The entry's Extruder page check: the printer has one Extruder page, whose Retraction group holds the ten
-        retraction keys, each placed there."""
+        """The entry's Extruder page check: the printer has one Extruder page, whose Retraction group holds the 13
+        retraction keys (ten upstream plus the fork's retraction guard), each placed there."""
         pages = self.c.call("settings_list_pages", type="printer")["pages"]
         self.t.equal(f"{label}: one Extruder page", [p["page"] for p in pages if p["page"].startswith("Extruder")],
                      ["Extruder"])
-        self.t.equal(f"{label}: its Retraction group counts ten", group_size(pages, "Extruder", "Retraction"), 10)
+        self.t.equal(f"{label}: its Retraction group counts 13", group_size(pages, "Extruder", "Retraction"),
+                     len(RETRACTION_KEYS))
         listed = self.settings_pages(type="printer", where="Extruder > Retraction")
         self.t.equal(f"{label}: the retraction keys, each on the Extruder page",
                      sorted((i["key"], i.get("meta", {}).get("where")) for i in listed),

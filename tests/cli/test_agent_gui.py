@@ -184,10 +184,13 @@ class GuiClientTest(unittest.TestCase):
 
     def test_default_port_matches_gui_and_avoids_mcp_endpoint(self):
         root = Path(__file__).resolve().parents[2]
-        gui = re.search(r'kLocalAgentApiDefaultPort\s*=\s*(\d+)',
-                        (root / 'src/slic3r/GUI/LocalAgentApi.hpp').read_text())
-        mcp = re.search(r'kDefaultPort\s*=\s*(\d+)',
-                        (root / 'src/slic3r/GUI/Mcp/McpOptions.hpp').read_text())
+        gui_header = root / 'src/slic3r/GUI/LocalAgentApi.hpp'
+        mcp_header = root / 'src/slic3r/GUI/Mcp/McpOptions.hpp'
+        # The unit-test CI job sparse-checks out only .github, scripts, tests and resources.
+        if not (gui_header.is_file() and mcp_header.is_file()):
+            self.skipTest('GUI source headers are not in this checkout (sparse CI checkout)')
+        gui = re.search(r'kLocalAgentApiDefaultPort\s*=\s*(\d+)', gui_header.read_text())
+        mcp = re.search(r'kDefaultPort\s*=\s*(\d+)', mcp_header.read_text())
         self.assertIsNotNone(gui)
         self.assertIsNotNone(mcp)
         self.assertEqual(client.endpoint('http://127.0.0.1'), ('127.0.0.1', int(gui.group(1))))
