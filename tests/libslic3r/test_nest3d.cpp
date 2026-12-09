@@ -754,6 +754,54 @@ TEST_CASE("Parts keep clear of a fixed part whose Euler angles hide a half turn 
     CHECK(near_fixed == 0);
 }
 
+TEST_CASE("Parts taller than the rod clearance keep out of a compacted prime tower's Y span", "[Nest3D]")
+{
+    // A tower compacted by "No sparse layers" at X 160-180, Y 90-110, its polygon grown 5 mm past it as
+    // the arrange job grows it. The gantry rod sweeps that Y span widened by the 10 mm rod distance over
+    // the whole bed, so the 40 mm part (rod clearance 25 mm) must print entirely below Y 80 or above
+    // Y 120, at any X, while the 10 mm parts may still use the band. The anchor sits in the band, where
+    // the pile would grow and be centred without the rule. arrangement::arrange() has applied this rule
+    // since upstream 6d563f72c2; without it the slicer rejects the plate.
+    const auto [ax, ay] = GENERATE(std::make_pair(0.5, 0.5), std::make_pair(0.25, 0.5));
+    const Points bed    = rect_bed(200, 200);
+    Model        model;
+    add_object(model, cube(30, 30, 40), 1, "tall");
+    add_object(model, cube(20, 20, 10), 4, "short");
+
+    ArrangePolygon tower;
+    tower.poly.contour   = Polygon({Point(scaled(155.), scaled(85.)), Point(scaled(185.), scaled(85.)), Point(scaled(185.), scaled(115.)),
+                                    Point(scaled(155.), scaled(115.))});
+    tower.is_virt_object = true;
+    tower.is_wipe_tower  = true;
+    tower.bed_idx        = 0;
+    tower.inflation      = scaled(0.5 * Spacing);
+
+    ArrangeParams params           = quiet_params();
+    params.align_center            = Vec2d(ax, ay);
+    params.compacted_tower         = true;
+    params.compacted_tower_growth  = scaled(5.);
+    params.clearance_height_to_rod = 25.f;
+    params.clearance_dist_to_rod   = 10.f;
+
+    const ArrangePolygons items = nest(model, bed, params, nest_settings(), {tower});
+    INFO("anchor " << ax << ", " << ay);
+    REQUIRE(unplaced(items) == 0);
+    CHECK(plates_used(items) == 1);
+    CHECK(off_bed(items, bed) == 0);
+    CHECK(collisions(items) == 0);
+    int short_in_band = 0;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const BoundingBoxf3 box = bounding_box(printed_mesh(*items[i].instance));
+        if (items[i].instance->get_object()->name == "tall") {
+            INFO("tall part spans Y " << box.min.y() << " to " << box.max.y());
+            CHECK((box.max.y() <= 80. + Tolerance || box.min.y() >= 120. - Tolerance));
+        } else
+            short_in_band += box.max.y() > 80. && box.min.y() < 120.;
+    }
+    // The band holds only tall parts back.
+    CHECK(short_in_band > 0);
+}
+
 TEST_CASE("A part larger than the bed is left unplaced and the rest still arranges", "[Nest3D]")
 {
     // 300 mm square: too large for a 256 mm bed at any angle. (A long thin part can still fit

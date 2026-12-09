@@ -71,6 +71,11 @@ struct Part { int id = 0, shape = 0; double priority = 0.; int group = 0; };
 // group, or an exclusion zone or the bed's outline, with group -1.
 struct Obstacle { int plate = 0; HeightMap map; int group = -1; };
 
+// A band of `plate`, or of every plate for -1, across the bed's whole width and from y0 to y1 in mm from
+// the bed's min corner, that no part taller than z may reach into: the gantry rod sweeping the Y span of
+// a prime tower compacted by "No sparse layers". Rows the band only partly covers count as covered.
+struct Ceiling { int plate = -1; double y0 = 0., y1 = 0., z = Inf; };
+
 // Where a part goes: its plate (-1: not placed), the offset in mm from the bed's min corner to its
 // reference point, and its rotation.
 struct Placement { int id = 0, plate = -1; double x = 0., y = 0., rotation_z = 0.; };
@@ -85,6 +90,7 @@ struct Params
     // Anchor every plate's pile grows from and is centred on, as a fraction of the bed; align_x < 0
     // grows piles from the bed's min corner and leaves them there.
     double                                   align_x = 0.5, align_y = 0.5;
+    std::vector<Ceiling>                     ceilings;
     ParallelFor                              parallel_for; // serial when empty
     std::function<bool()>                    should_stop;  // polled from any thread
     std::function<void(int done, int total)> progress;
